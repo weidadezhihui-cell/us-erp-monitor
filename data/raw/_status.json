@@ -1,78 +1,78 @@
 {
  "ccsa": {
-  "error": "fred.stlouisfed.org: ReadTimeout",
-  "last_error": "2026-12-31T06:05:17Z",
+  "error": "FRED 网页下载不可用，需要设置 FRED_API_KEY",
+  "last_error": "2026-12-31T14:55:33Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "dam_m": {
   "error": null,
-  "last_success": "2026-12-31T05:59:43Z",
+  "last_success": "2026-12-31T14:55:33Z",
   "note": ""
  },
  "dam_y": {
   "error": null,
-  "last_success": "2026-12-31T05:59:44Z",
+  "last_success": "2026-12-31T14:55:33Z",
   "note": ""
  },
  "factset": {
   "error": null,
-  "last_success": "2026-12-31T05:59:43Z",
-  "note": "新增 3 期"
+  "last_success": "2026-12-31T14:55:32Z",
+  "note": "新增 5 期"
  },
  "fsr": {
   "error": null,
-  "last_success": "2026-12-31T05:59:35Z",
+  "last_success": "2026-12-31T14:55:24Z",
   "note": "没有新一期"
  },
  "gsw": {
   "error": null,
-  "last_success": "2026-12-31T05:59:35Z",
-  "note": "1999–2003"
+  "last_success": "2026-12-31T14:55:24Z",
+  "note": "历史段已完整，不重复下载"
  },
  "hy": {
-  "error": "fred.stlouisfed.org: ReadTimeout",
-  "last_error": "2026-12-31T06:01:07Z",
+  "error": "FRED 网页下载不可用，需要设置 FRED_API_KEY",
+  "last_error": "2026-12-31T14:55:33Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "icsa": {
-  "error": "fred.stlouisfed.org: ReadTimeout",
-  "last_error": "2026-12-31T06:03:54Z",
+  "error": "FRED 网页下载不可用，需要设置 FRED_API_KEY",
+  "last_error": "2026-12-31T14:55:33Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "nfci": {
-  "error": "fred.stlouisfed.org: ReadTimeout",
-  "last_error": "2026-12-31T06:02:30Z",
+  "error": "FRED 网页下载不可用，需要设置 FRED_API_KEY",
+  "last_error": "2026-12-31T14:55:33Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "sec": {
-  "error": "data.sec.gov: HTTPError",
-  "last_error": "2026-12-31T06:05:20Z",
+  "error": "data.sec.gov: HTTPError 403",
+  "last_error": "2026-12-31T14:55:37Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "spx": {
   "error": null,
-  "last_success": "2026-12-31T05:55:24Z",
+  "last_success": "2026-12-31T14:55:21Z",
   "note": "Yahoo"
  },
  "tips": {
   "error": null,
-  "last_success": "2026-12-31T05:58:11Z",
-  "note": "单一来源（fred.stlouisfed.org: ReadTimeout）"
+  "last_success": "2026-12-31T14:55:24Z",
+  "note": "财政部，2003 年起逐日"
  },
  "y10": {
   "error": null,
-  "last_success": "2026-12-31T05:56:48Z",
-  "note": "单一来源（fred.stlouisfed.org: ReadTimeout）"
+  "last_success": "2026-12-31T14:55:21Z",
+  "note": "美联储 H.15、财政部，互相核对一致"
  },
  "y2": {
-  "error": "fred.stlouisfed.org: ReadTimeout",
+  "error": null,
   "last_error": "2026-12-31T05:59:34Z",
-  "last_success": "2026-12-31T05:35:00Z",
-  "note": "上线前逐项从官方页面读取"
+  "last_success": "2026-12-31T14:55:24Z",
+  "note": "美联储 H.15、财政部，互相核对一致"
  }
 }
