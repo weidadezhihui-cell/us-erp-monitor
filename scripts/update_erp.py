@@ -168,7 +168,7 @@ def build(status, now=None):
     hy3 = hy.last - hy.asof(add_months(hy.last_date, -3))
     e3 = W.get("3m", {}).get("eps_pct")
     fsl = fs[-1] if fs else {}
-    vs = lambda x: "处在一年低点" if x < 1 else f"比一年低点高 {x:.0f}%"
+    vs = lambda x: "接近一年低点" if x < 1 else f"比一年低点高 {x:.0f}%"
     ind = [
         {"key": "real", "title": "10Y 实际利率与灰线", "level": trig["real"], "freq": "每日", "date": t, "src": ["tips", "y10"],
          "metrics": [["10Y TIPS", pc(L["tips"]), f"三个月 {sg(M['tips_3m'])}"], ["灰线", pc(L["gray"]), f"三个月 {sg(W['3m']['gray'])}" if "3m" in W else ""],
