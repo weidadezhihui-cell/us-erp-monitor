@@ -1,0 +1,43 @@
+name: Daily ERP Radar Update
+
+on:
+  # 每个美股交易日 UTC 23:40，美股收盘、财政部公布当日收益率之后；与期权雷达（22:00）、宏观雷达（22:15）错开
+  schedule:
+    - cron: '40 23 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: erp-radar-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update-erp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - run: pip install -r requirements.txt
+      - name: Update data
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}            # 可选：FRED 网页下载受限时的备用
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}  # 可选：SEC 要求的联系方式
+        run: python scripts/update_erp.py
+      - name: Commit data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --staged --quiet; then
+            echo "数据没有变化"
+          else
+            git commit -m "chore(data): update ERP data ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
