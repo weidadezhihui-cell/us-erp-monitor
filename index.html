@@ -37,8 +37,8 @@
         </p>
       </div>
       <div class="flex items-stretch gap-3 flex-wrap">
-        <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 min-w-[190px]" title="蓝线与灰线历史百分位的平均值">
-          <div class="text-[11px] text-slate-500 font-medium">估值缓冲厚度（蓝灰线百分位均值）</div>
+        <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 min-w-[190px]" title="蓝线、灰线、红线历史百分位的平均值">
+          <div class="text-[11px] text-slate-500 font-medium">估值缓冲厚度（三线百分位均值）</div>
           <div class="flex items-baseline gap-1.5 mt-0.5">
             <span id="cushion" class="text-2xl font-black text-slate-700 num">--</span><span class="text-xs text-slate-400">/ 100</span>
           </div>
@@ -76,6 +76,7 @@
         <div id="tip" class="bg-white/95 border border-slate-300 rounded-lg px-3 py-2 text-xs card-shadow num"></div>
       </div>
       <p id="chartNote" class="text-[11px] text-slate-500 mt-2 leading-relaxed"></p>
+      <p class="text-[11px] text-slate-500 mt-1 leading-relaxed"><strong class="text-slate-700">红线说明：</strong>付鹏原图用的是 ASR 综合模型，没有公开。本页默认用慕尼黑工业大学（TUM）的隐含市场风险溢价，它是目前研究中历史走势最接近的公开替代指标，但不是同一个模型。Damodaran 和 DDM 只作交叉验证。</p>
       <details class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
         <summary class="font-semibold text-slate-700">数据口径，以及与原图的区别</summary>
         <div class="overflow-x-auto mt-2">
@@ -84,7 +85,7 @@
             <tbody class="align-top">
               <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-blue-700 whitespace-nowrap">蓝线</td><td class="py-2 pr-3">LSEG I/B/E/S 前瞻 EPS，日频，1987 年起</td><td class="py-2 pr-3">美联储公布的 I/B/E/S 前瞻市盈率（月度，1989 年起），除以市盈率得到 EPS，再配每日股价；最近几周由 FactSet 周报接续</td><td class="py-2">同源，走势几乎重合。两次月度数据之间，EPS 沿用上一次的值，所以盈利急降时（如 2009 年 2 月、2020 年 4 月）会有一次性跳动。1987 至 1988 年没有公开数据，留空。</td></tr>
               <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-500 whitespace-nowrap">灰线</td><td class="py-2 pr-3">10 年期 TIPS，1997 年起</td><td class="py-2 pr-3">2003 年起用财政部官方 10 年期 TIPS 收益率；1999 至 2002 年用美联储 TIPS 收益率曲线</td><td class="py-2">1997 至 1998 年没有公开日度数据，留空。两种 TIPS 数据在 2003 年平均相差不到 0.1 个百分点。</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-red-600 whitespace-nowrap">红线</td><td class="py-2 pr-3">Absolute Strategy Research（ASR）的九模型综合值，经 LSEG Datastream 发布，2026 年 12 月底为 1.62%</td><td class="py-2 pr-3">Damodaran 隐含 ERP：2008 年 9 月起为月度，之前为年末值（虚线）</td><td class="py-2"><strong>模型不同，不能直接比较。</strong>原序列需要付费订阅，九个模型的名称与公式没有公开。Damodaran 把回购计入现金回报，中枢明显更高。图上方可以切换到另外两种算法。</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-red-600 whitespace-nowrap">红线</td><td class="py-2 pr-3">Absolute Strategy Research（ASR）的九模型综合值，经 LSEG Datastream 发布，2026 年 12 月底为 1.62%</td><td class="py-2 pr-3">TUM 隐含市场风险溢价：用 I/B/E/S 盈利与股息预期反推，月度，2002 年 5 月起</td><td class="py-2"><strong>模型不同，不能直接比较。</strong>原序列需要付费订阅，九个模型的名称与公式没有公开。2002 至 2026 年 295 个月与原图比较，相关系数 0.92，平均高 0.65 个百分点；2001 至 2025 年最接近，2026 年两者方向相反（原图继续走低，TUM 回升）。</td></tr>
             </tbody>
           </table>
         </div>
@@ -94,26 +95,26 @@
         <summary class="font-semibold text-slate-700">红线的三种算法，差在哪里</summary>
         <div class="overflow-x-auto mt-2">
           <table class="w-full min-w-[640px] text-left">
-            <thead class="text-slate-500"><tr><th class="py-1.5 pr-3 font-medium">假设</th><th class="py-1.5 pr-3 font-medium">Damodaran（默认）</th><th class="py-1.5 pr-3 font-medium">TUM，分析师预期</th><th class="py-1.5 font-medium">DDM，只算股息</th></tr></thead>
+            <thead class="text-slate-500"><tr><th class="py-1.5 pr-3 font-medium">假设</th><th class="py-1.5 pr-3 font-medium">TUM（默认）</th><th class="py-1.5 pr-3 font-medium">Damodaran（参考）</th><th class="py-1.5 font-medium">DDM（参考）</th></tr></thead>
             <tbody class="align-top">
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">股东拿到的现金</td><td class="py-2 pr-3">股息加回购</td><td class="py-2 pr-3">前两年用分析师股息预期；第三年用盈利减去维持增长所需的留存</td><td class="py-2">只有股息</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">近期增长</td><td class="py-2 pr-3">分析师预期，5 年</td><td class="py-2 pr-3">分析师对未来三年的逐年预期</td><td class="py-2">与 Damodaran 相同，5 年</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">永续增长</td><td class="py-2 pr-3">等于 10 年期美债收益率</td><td class="py-2 pr-3">10 年期美债收益率减 2 个百分点，最低为 0</td><td class="py-2">等于 10 年期美债收益率</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">适合看什么</td><td class="py-2 pr-3">回购普及之后的真实现金回报</td><td class="py-2 pr-3">2002 年以来的周期起伏</td><td class="py-2">与 1999 至 2000 年直接比较</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">主要弱点</td><td class="py-2 pr-3">回购在高点最多，会低估风险；2008 年 9 月以前只有年末值</td><td class="py-2 pr-3">2002 年以前没有数据；分析师在周期高点偏乐观</td><td class="py-2">忽略回购，2000 年以后偏低；股息与增长率每年更新一次</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">股东拿到的现金</td><td class="py-2 pr-3">前两年用分析师股息预期；第三年用盈利减去维持增长所需的留存</td><td class="py-2 pr-3">股息加回购</td><td class="py-2">只有股息</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">近期增长</td><td class="py-2 pr-3">分析师对未来三年的逐年预期</td><td class="py-2 pr-3">分析师预期，5 年</td><td class="py-2">与 Damodaran 相同，5 年</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">永续增长</td><td class="py-2 pr-3">10 年期美债收益率减 2 个百分点，最低为 0</td><td class="py-2 pr-3">等于 10 年期美债收益率</td><td class="py-2">等于 10 年期美债收益率</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">适合看什么</td><td class="py-2 pr-3">2002 年以来的周期起伏</td><td class="py-2 pr-3">回购普及之后的真实现金回报</td><td class="py-2">与 1999 至 2000 年直接比较</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">主要弱点</td><td class="py-2 pr-3">2002 年以前没有数据；分析师在周期高点偏乐观</td><td class="py-2 pr-3">回购在高点最多，会低估风险；2008 年 9 月以前只有年末值</td><td class="py-2">忽略回购，2000 年以后偏低；股息与增长率每年更新一次</td></tr>
             </tbody>
           </table>
         </div>
         <h3 class="font-semibold text-slate-700 mt-4">关键时期的最低值与最高值</h3>
         <div id="redPeriods" class="overflow-x-auto mt-1"></div>
-        <p class="mt-2">TUM 数据来自慕尼黑工业大学，方法见 Berg、Heigermoser、Kaserer、Kittlaus、Willershausen（2017），<i>Corporate Finance</i> 8(7-8)，158–165，仅限非商业使用。DDM 用 Damodaran 的公式与输入每月重算。模块二的解读与缓冲度始终按默认模型计算，不随切换改变。</p>
+        <p class="mt-2">TUM 数据来自慕尼黑工业大学，方法见 Berg、Heigermoser、Kaserer、Kittlaus、Willershausen（2017），<i>Corporate Finance</i> 8(7-8)，158–165，仅限非商业使用。DDM 用 Damodaran 的公式与输入每月重算。切换模型时，缓冲厚度、每日解读和证据清单同步更新。</p>
       </details>
     </section>
 
     <!-- 模块二 -->
     <section class="panel p-4 md:p-5">
       <h2 class="text-base font-bold text-slate-900">二、Daily Market Insight</h2>
-      <p class="text-xs text-slate-500 mt-0.5">每次更新后由固定规则生成，数字都可以复算。</p>
+      <p class="text-xs text-slate-500 mt-0.5">每次更新后由固定规则生成，数字都可以复算。<span id="insightModel"></span></p>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-4">
         <div id="insight" class="lg:col-span-2 divide-y divide-slate-100"></div>
         <div class="space-y-4">
@@ -140,7 +141,7 @@
           <div class="mt-3 space-y-2.5 text-xs leading-relaxed text-slate-600">
             <div class="border-l-4 border-blue-600 pl-3"><strong class="text-blue-700">蓝线：眼下划不划算？</strong><br/>股票当期盈利回报，比 10 年期国债利息多多少。对利率脉冲最敏感。</div>
             <div class="border-l-4 border-slate-400 pl-3"><strong class="text-slate-600">灰线：真实的钱贵不贵？</strong><br/>企业盈利会随物价上涨，所以盈利收益率更接近实际回报，应该与 TIPS 实际利率比较。灰线减蓝线，正好是市场的通胀补偿。</div>
-            <div class="border-l-4 border-red-500 pl-3"><strong class="text-red-600">红线：把未来增长算进去，还剩多少补偿？</strong><br/>用股价、现金回报和增长预期反推。它也很低时，说明好消息大多已经在价格里。</div>
+            <div class="border-l-4 border-red-500 pl-3"><strong class="text-red-600">红线：把未来增长算进去，还剩多少补偿？</strong><br/>用股价、现金回报和增长预期反推。连它都压到历史极值时，说明市场对未来增长的乐观预期也基本打满。</div>
           </div>
           <table class="w-full mt-4 text-xs text-slate-600">
             <thead class="text-slate-500 text-left"><tr><th class="py-1.5 pr-3 font-medium">少看一条</th><th class="py-1.5 font-medium">会错过什么</th></tr></thead>
@@ -172,7 +173,7 @@
                 <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">三线同时上升</td><td class="py-2">先问原因：盈利上修最好，利率良性回落次之，股价大跌最痛。</td></tr>
                 <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">灰线降、蓝线平</td><td class="py-2">通胀补偿下降，名义利率没跟着降，实际利率被动上升。等于没有宣布的加息。</td></tr>
                 <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">蓝线降、灰线平</td><td class="py-2">名义利率因通胀补偿上升。能转嫁成本的企业影响小，不能转嫁的先伤利润率。</td></tr>
-                <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">红线与蓝灰背离</td><td class="py-2">分歧在增长预期或现金回报。红线更新慢，单月背离先不下结论。</td></tr>
+                <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">红线与蓝灰背离</td><td class="py-2">分歧在增长预期或现金回报。红线每月更新，单月背离先不下结论。</td></tr>
               </tbody>
             </table>
           </div>
@@ -286,6 +287,6 @@
       美股股权风险溢价与估值周期雷达 · 与宏观雷达、期权雷达配套使用 · 仅供个人研究参考，不构成投资建议
     </footer>
   </div>
-  <script src="assets/app.js?v=2"></script>
+  <script src="assets/app.js?v=3"></script>
 </body>
 </html>

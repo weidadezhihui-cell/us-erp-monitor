@@ -248,6 +248,14 @@ class RedModels(unittest.TestCase):
         self.assertLess(s.d["2025-11-28"], s.d["2025-12-31"])                       # 11 月只能用 2024 年末的股息
         self.assertEqual(s.d["2025-12-31"], s.d["2026-01-30"])
 
+    def test_red_reading(self):
+        """红线的读法与证据归类：极值算支持，回升算反面证据，参考模型只作交叉验证。"""
+        self.assertIn("基本打满", insight.red_zone(5)); self.assertIn("没有到历史极值", insight.red_zone(20))
+        a = {"name": "TUM", "short": "分析师预期", "value": 3.2, "since": "2002", "pct": 19}
+        b = {"name": "DDM", "short": "只算股息", "value": 1.4, "since": "1988", "pct": 70}
+        self.assertIn("都指向补偿偏低", insight.cross_check(a, [{**b, "pct": 7}]))
+        self.assertIn("结论不一", insight.cross_check(a, [b]))
+
     def test_tum(self):
         head = "country,date,currency,ICOC_RIM,IMRP_RIM\n"
         rows = "".join(f"US,{2000 + i // 12}-{i % 12 + 1:02d}-15,USD,0.08,0.0323\n" for i in range(295))
@@ -269,11 +277,17 @@ class RedModels(unittest.TestCase):
         self.assertIn("沿用", note)
 
     def test_page_data(self):
-        """默认仍是 Damodaran；DDM 重算与他公布的年末值吻合；没有数据的时期留空。"""
+        """默认红线是 TUM；每个模型各有一套解读；DDM 重算与公布值吻合；没有数据的时期留空。"""
         p = update_erp.build(store.load_json("_status", {}))
         m = {x["key"]: x for x in p["red_models"]}
-        self.assertEqual(p["red_models"][0]["key"], "dam")
-        self.assertEqual(m["dam"]["value"], p["latest"]["red"])
+        self.assertEqual(p["red_models"][0]["key"], "tum")
+        self.assertEqual((m["tum"]["value"], m["tum"]["date"]), (p["latest"]["red"], p["latest"]["red_date"]))
+        self.assertEqual(set(p["views"]), {"tum", "dam", "ddm"})
+        L = p["latest"]
+        for k, v in p["views"].items():
+            self.assertIn(insight.pc(m[k]["value"]), v["insight"][0]["headline"])
+            self.assertIn(f"红线（{m[k]['name']}）", v["insight"][0]["body"])
+            self.assertEqual(v["summary"]["cushion"], round((L["blue_pct"] + L["gray_pct"] + m[k]["pct"]) / 3))
         self.assertIsNone(m["tum"]["periods"][0][1])
         self.assertTrue(next(q for q in p["qa"] if q["name"].startswith("DDM"))["ok"])
 

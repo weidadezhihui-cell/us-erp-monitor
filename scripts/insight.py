@@ -30,6 +30,26 @@ def blue_zone(v):
     return "high", "历史高位：通常出现在危机或刚过危机之后"
 
 
+def red_zone(pct):
+    """红线的读法沿用原报告：计入增长预期之后还剩多少补偿。"""
+    if pct < 10:
+        return "已压到历史极值附近，连对未来增长的乐观预期也基本打满"
+    if pct < 35:
+        return "计入增长预期后补偿仍然偏低，但没有到历史极值"
+    if pct < 65:
+        return "计入增长预期后，补偿处在中间水平"
+    return "计入增长预期后，补偿仍然较厚"
+
+
+def cross_check(R, refs):
+    """参考模型只用来核对红线的结论，不改变结论。"""
+    if not refs:
+        return ""
+    t = "交叉验证：" + "；".join(f"{r['name']}（{r['short']}）{pc(r['value'])}，{r['since']} 年以来第 {r['pct']:.0f} 百分位" for r in refs) + "。"
+    low = [m["pct"] < 35 for m in [R] + refs]
+    return t + ("几种算法都指向补偿偏低。" if all(low) else "几种算法都没有显示补偿偏低。" if not any(low) else "几种算法结论不一，红线的信号要打折扣。")
+
+
 def paths_to(target, L):
     """蓝线回到 target，单靠一个变量各需要多大变化。"""
     ey, y10 = L["ey"], L["y10"]
@@ -116,7 +136,7 @@ def state(cushion, trig):
     return "green", "缓冲较厚"
 
 
-def daily(L, W, trig, m):
+def daily(L, W, trig, m, R, refs):
     """五个问题：位置、方向、动因、风险、机会。"""
     z, ztext = blue_zone(L["blue"])
     m1, m3, y1 = W.get("1m"), W.get("3m"), W.get("12m")
@@ -126,14 +146,13 @@ def daily(L, W, trig, m):
     gtxt = "已跌破 2% 研究参考线，最后一层缓冲在变薄" if L["gray"] < 2 else (
         "高于 2% 参考线，真实利率口径下仍有缓冲" if L["gray"] < 4 else "真实利率口径下补偿较厚")
     out.append({"key": "Position", "title": "位置",
-                "headline": f"蓝线 {pc(L['blue'])}，灰线 {pc(L['gray'])}，红线 {pc(L['red'])}",
+                "headline": f"蓝线 {pc(L['blue'])}，灰线 {pc(L['gray'])}，红线 {pc(R['value'])}",
                 "body": f"蓝线处在 {L['blue_since']} 年以来第 {L['blue_pct']:.0f} 百分位，{ztext}。"
                         f"灰线处在 {L['gray_since']} 年以来第 {L['gray_pct']:.0f} 百分位，{gtxt}。"
-                        f"红线是 Damodaran 的月度值，处在 2008 年 9 月以来第 {L['red_pct']:.0f} 百分位，"
-                        + (f"但仍高于 1999 年底的 {pc(L['red_1999'])}。" if L["red"] > L["red_1999"] else f"已低于 1999 年底的 {pc(L['red_1999'])}。"),
-                "alt": "红线的绝对水平取决于模型：" + "，".join(
-                    f"{n} {pc(L['red_alt'][k])}" for k, n in (("dam", "计入回购（Damodaran，默认）"), ("tum", "按分析师预期（TUM）"), ("ddm", "只算股息（DDM）")) if k in L["red_alt"])
-                       + "。原报告的复合模型 2026 年 12 月底为 1.62%。"})
+                        f"红线（{R['name']}）处在 {R['since']} 年以来第 {R['pct']:.0f} 百分位，{red_zone(R['pct'])}"
+                        + (f"；数据从 {R['since']} 年开始，不能直接与 2000 年比较。" if R["v1999"] is None else
+                           f"；{'高于' if R['value'] > R['v1999'] else '低于'} 1999 年底的 {pc(R['v1999'])}。"),
+                "alt": cross_check(R, refs) + "原报告使用的 ASR 综合值 2026 年 12 月底为 1.62%。"})
 
     # 2 方向
     if m1:
@@ -146,10 +165,14 @@ def daily(L, W, trig, m):
             d = "灰线弱于蓝线，说明通胀补偿在下降、实际利率相对上升：名义利率表面平静，真实资金成本在变贵。"
         else:
             d = "灰线强于蓝线，说明名义利率上行里有一部分是通胀补偿，真实资金成本的压力没有蓝线显示的那么大。"
+        a, b = R["m3"], R["blue3"]
+        rtxt = (f"红线每月更新：截至 {R['date']} 的三个月 {sg(a)}，同期蓝线 {sg(b)}，"
+                + ("红线没有明显变化。" if abs(a) < FLAT else "蓝线没有明显变化。" if abs(b) < FLAT else "方向一致。" if a * b > 0 else
+                   "两者背离，分歧在增长预期或现金回报。"))
         tail = f"近三个月蓝线 {sg(m3['blue'])}、灰线 {sg(m3['gray'])}。" if m3 else ""
         out.append({"key": "Direction", "title": "方向",
                     "headline": f"近一个月蓝线{word(m1['blue'])}（{sg(m1['blue'])}），灰线{word(m1['gray'])}（{sg(m1['gray'])}）",
-                    "body": d + tail,
+                    "body": d + tail + rtxt,
                     "alt": (f"拉长到一年，蓝线 {sg(y1['blue'])}、灰线 {sg(y1['gray'])}，"
                             + (f"短期横盘，一年来看在{word(y1['blue'])}。" if abs(m1["blue"]) < FLAT <= abs(y1["blue"]) else
                                "短期与长期方向一致。" if y1["blue"] * m1["blue"] > 0 else "短期与长期方向不同，先看长期。")) if y1 else ""})
@@ -202,7 +225,7 @@ def daily(L, W, trig, m):
     return out
 
 
-def evidence(L, W, m):
+def evidence(L, W, m, R, refs):
     """支持与反对原报告 2027 年推演的证据，由数据自动归类。"""
     sup, con = [], []
 
@@ -214,6 +237,15 @@ def evidence(L, W, m):
         f"10 年期实际利率 {pc(m['tips'])}，已高于上一轮高点（{hd[:7]} 的 {pc(hi)}）。原报告写作时按“2% 附近”描述，压力比报告假设的更大。",
         f"10 年期实际利率 {pc(m['tips'])}，仍低于上一轮高点（{hd[:7]} 的 {pc(hi)}）。")
     add(L["gray"] < 2, f"灰线 {pc(L['gray'])}，已跌破 2%。", f"灰线 {pc(L['gray'])}，仍在 2% 以上，报告的头号预警没有触发。")
+    who = f"红线（{R['name']}）{pc(R['value'])}，处在 {R['since']} 年以来第 {R['pct']:.0f} 百分位"
+    add(R["pct"] < 10, who + "，接近历史极值，与报告“增长预期基本打满”的警示一致。",
+        who + ("，偏低但没有到历史极值，报告“红线逼近极值”的警示在这里没有得到完全确认。" if R["pct"] < 35 else "，没有显示报告所说的极值。"))
+    if abs(R["y1"]) >= FLAT:
+        add(R["y1"] < 0, f"红线一年来 {sg(R['y1'])}，仍在磨低。", f"红线一年来 {sg(R['y1'])}，在回升，与报告“一路磨低”的描述相反。")
+    for cond, lst, tail in ((True, sup, "接近历史极值"), (False, con, "没有到历史极值")):
+        x = [f"{r['name']} {pc(r['value'])}（第 {r['pct']:.0f} 百分位）" for r in refs if (r["pct"] < 10) == cond]
+        if x:
+            lst.append("交叉验证：" + "、".join(x) + tail + "。")
     add(m["hy"] >= 4.2 or m["hy"] - m["hy_low"] >= .5,
         f"高收益债利差 {pc(m['hy'])}，比一年低点 {pc(m['hy_low'])} 走阔 {100 * (m['hy'] - m['hy_low']):.0f} 个基点。",
         f"高收益债利差 {pc(m['hy'])}，接近一年低点。")

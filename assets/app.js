@@ -23,10 +23,10 @@
   ];
   const RANGES = [["1Y", 1], ["5Y", 5], ["10Y", 10], ["20Y", 20], ["ALL", 0]];
 
-  const S = { range: "ALL", events: true, redKey: "dam", redAll: false, hide: {}, hover: null };
+  const S = { range: "ALL", events: true, redKey: "tum", redAll: false, hide: {}, hover: null };
   let D, P, chart;
 
-  fetch("data/erp_data.json?t=" + Math.floor(Date.now() / 6e5) + "&v=2")
+  fetch("data/erp_data.json?t=" + Math.floor(Date.now() / 6e5) + "&v=3")
     .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then((d) => { D = d; render(); })
     .catch((e) => {
@@ -38,13 +38,27 @@
   function showBanner(t) { const b = $("banner"); b.textContent = t; b.classList.remove("hidden"); }
 
   function render() {
+    S.redKey = D.red_models[0].key;      // 第一个是默认红线
     header(); prepare(); lineCards(); ranges(); drawChart(); insight(); guide(); framework(); sources();
   }
 
   function header() {
-    const L = D.latest, s = D.summary, up = new Date(D.meta.updated_at_utc);
+    const L = D.latest, up = new Date(D.meta.updated_at_utc);
     $("dataDate").textContent = L.date + "（美股收盘）";
     $("updatedAt").textContent = up.toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" });
+    gauge();
+    const msg = [], stale = D.sources.filter((x) => x.status === "stale");
+    if ((Date.now() - up) / DAY > 5) msg.push("本页已超过五天没有更新，下面显示的是最后一次有效数据。");
+    if (stale.length) msg.push("以下来源已过期，沿用上次有效数据：" + stale.map((x) => `${x.name}（${x.as_of}）`).join("、") + "。");
+    if (msg.length) showBanner(msg.join(""));
+  }
+
+  // 当前红线模型对应的一整套判定与解读
+  const view = () => D.views[S.redKey];
+  const isMain = () => S.redKey === D.red_models[0].key;
+
+  function gauge() {
+    const s = view().summary;
     $("cushion").textContent = s.cushion;
     $("cushionBar").style.width = s.cushion + "%";
     const col = s.cushion < 35 ? ["text-amber-600", "bg-amber-500"] : s.cushion < 65 ? ["text-slate-700", "bg-slate-500"] : ["text-emerald-600", "bg-emerald-500"];
@@ -54,10 +68,6 @@
     $("stateBox").className = "rounded-lg px-4 py-3 border max-w-[320px] " + t[0];
     $("stateText").className = "text-sm font-bold mt-0.5 " + t[1];
     $("stateText").textContent = "● " + s.state;
-    const msg = [], stale = D.sources.filter((x) => x.status === "stale");
-    if ((Date.now() - up) / DAY > 5) msg.push("本页已超过五天没有更新，下面显示的是最后一次有效数据。");
-    if (stale.length) msg.push("以下来源已过期，沿用上次有效数据：" + stale.map((x) => `${x.name}（${x.as_of}）`).join("、") + "。");
-    if (msg.length) showBanner(msg.join(""));
   }
 
   function prepare() {
@@ -66,7 +76,7 @@
     x.forEach((t, i) => { blue.push({ x: t, y: s.blue[i] }); if (s.gray[i] != null) gray.push({ x: t, y: s.gray[i] }); });
     const red = pts(s.red_m), redY = pts(s.red_y);
     P = { blue, gray, reds: { dam: red, tum: pts(s.red_tum), ddm: pts(s.red_ddm) }, damY: redY, last: x[x.length - 1] };
-    pickRed("dam");
+    pickRed(S.redKey);
   }
 
   // 选中的红线模型；只有 Damodaran 在 2008 年 9 月以前是年末值
@@ -81,7 +91,7 @@
     const defs = [
       ["blue", "蓝线：前瞻 ERP", "前瞻盈利收益率 − 10 年期美债", L.blue, L.blue_pct, L.blue_since + " 年以来", L.blue_1m, L.date + " · 日频"],
       ["gray", "灰线：实际利率口径", "前瞻盈利收益率 − 10 年期 TIPS", L.gray, L.gray_pct, L.gray_since + " 年以来", L.gray_1m, L.date + " · 日频"],
-      ["red", `红线：隐含 ERP（${R.name}，${R.short}）`, R.how + (S.redKey === "dam" ? "，默认模型" : "，替代模型"), R.value, R.pct, R.since + " 年以来", R.m1, R.date + " · 月频，非每日"],
+      ["red", `红线：事前 ERP（${R.name}）`, R.how + (isMain() ? "" : "；参考模型"), R.value, R.pct, R.since + " 年以来", R.m1, R.date + " · 月频，非每日"],
     ];
     $("lineCards").innerHTML = defs.map(([k, n, f, v, p, since, m, dt]) => `
       <button data-k="${k}" aria-pressed="${!S.hide[k]}" class="flex flex-col justify-start items-stretch text-left rounded-lg border border-slate-200 bg-white hover:bg-slate-50 p-3 ${S.hide[k] ? "opacity-50" : ""}">
@@ -108,8 +118,8 @@
     paint();
     $("btnEvents").addEventListener("click", (e) => { S.events = !S.events; e.target.textContent = S.events ? "隐藏周期标记" : "显示周期标记"; refresh(); });
     const paintRed = () => $("redPick").querySelectorAll("button").forEach((b) => { const s = b.dataset.m === S.redKey; b.className = s ? on : off; b.setAttribute("aria-pressed", String(s)); });
-    $("redPick").innerHTML = D.red_models.map((m) => `<button data-m="${m.key}">${m.name}：${m.short}${m.key === "dam" ? "（默认）" : ""}</button>`).join("");
-    $("redPick").addEventListener("click", (e) => { const m = e.target.dataset.m; if (m) { pickRed(m); S.hide.red = false; paintRed(); lineCards(); refresh(); } });
+    $("redPick").innerHTML = D.red_models.map((m) => `<button data-m="${m.key}">${m.name}${m === D.red_models[0] ? "（默认）" : "（参考）"}</button>`).join("");
+    $("redPick").addEventListener("click", (e) => { const m = e.target.dataset.m; if (m) { pickRed(m); S.hide.red = false; paintRed(); gauge(); lineCards(); refresh(); insight(); framework(); } });
     $("btnRedAll").addEventListener("click", (e) => { S.redAll = !S.redAll; e.target.className = S.redAll ? on : off; e.target.setAttribute("aria-pressed", String(S.redAll)); refresh(); });
     paintRed();
     const rows = D.red_models[0].periods.map((p, i) => `<tr class="border-t border-slate-100"><td class="py-1.5 pr-3 font-semibold text-slate-800 whitespace-nowrap">${p[0]}</td>${D.red_models.map((m) => { const q = m.periods[i]; return `<td class="py-1.5 pr-3 whitespace-nowrap">${q[1] == null ? "没有数据" : pc(q[1]) + " 至 " + pc(q[2])}</td>`; }).join("")}</tr>`);
@@ -238,7 +248,7 @@
 
   function note() {
     const m = D.meta;
-    $("chartNote").textContent = `蓝线自 ${m.blue_start.slice(0, 4)} 年起；灰线自 ${m.gray_start.slice(0, 4)} 年起，更早没有公开 TIPS 日度数据，留空。${{ dam: "红线虚线段为年末值，实线段为月度值", tum: "红线为月度值，自 2002 年起", ddm: "红线每月一个值，股息与增长率用最近一个年末值" }[S.redKey]}，不逐日更新。` +
+    $("chartNote").textContent = `蓝线自 ${m.blue_start.slice(0, 4)} 年起；灰线自 ${m.gray_start.slice(0, 4)} 年起，更早没有公开 TIPS 日度数据，留空。${{ dam: "红线虚线段为年末值，实线段为月度值", tum: "红线为月度值，自 2002 年起，更早没有数据，留空", ddm: "红线每月一个值，股息与增长率用最近一个年末值" }[S.redKey]}，不逐日更新。` +
       (S.redAll ? `虚线为其他模型：${D.red_models.filter((m) => m.key !== S.redKey).map((m) => `${{ dam: "深红", tum: "青色", ddm: "橙色" }[m.key]}是 ${m.name}`).join("，")}。` : "") +
       (m.daily_from > "1995-01-01" ? `目前 ${m.daily_from} 之后为逐日数据，之前每月一个观测点；首次自动更新后，历史段会补成逐日。` : "");
   }
@@ -270,7 +280,8 @@
 
   // ---------- 每日解读 ----------
   function insight() {
-    $("insight").innerHTML = D.insight.map((x) => `
+    $("insightModel").textContent = `当前红线：${redModel().name}${isMain() ? "（默认）" : "（参考模型）"}。`;
+    $("insight").innerHTML = view().insight.map((x) => `
       <div class="py-3.5 first:pt-0 last:pb-0 sm:flex sm:gap-4">
         <div class="sm:w-24 shrink-0"><div class="text-sm font-bold text-slate-900">${x.title}</div><div class="text-[11px] text-slate-400">${x.key}</div></div>
         <div class="text-xs leading-relaxed mt-1 sm:mt-0"><div class="text-sm font-semibold text-slate-900 num">${esc(x.headline)}</div>
@@ -341,7 +352,7 @@
           <ol class="mt-1.5 space-y-1 text-slate-600"><li>过去锁定低息长债，手里现金吃高息，所以指数没有倒。</li><li>AI 让它们变重：资本开支上升，自由现金流下降，折旧跟着爬坡。</li><li>考验在 ROIIC：新投进去的钱，回报能不能高过资本成本。</li></ol>${chip("单季自由现金流 " + v("tech", 1))}</div>
       </div>
       ${down}
-      ${node("低 ERP：估值没有容错", "缓冲薄的时候，一个小裂缝就能引发大幅重新定价。", "border-amber-300 bg-amber-50", "蓝线 " + pc(L.blue))}
+      ${node("低 ERP：估值没有容错", "缓冲薄的时候，一个小裂缝就能引发大幅重新定价。", "border-amber-300 bg-amber-50", "蓝线 " + pc(L.blue) + " · 红线 " + pc(redModel().value))}
       ${down}
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         ${node("① 触发", "利率急升、信用走阔、就业拐点，或龙头盈利故事开裂。", "border-rose-300 bg-white")}
@@ -368,7 +379,7 @@
         ${x.each ? eachTable(x.each) : ""}
         <p class="text-xs text-slate-600 mt-2.5 leading-relaxed num">${esc(x.text)}</p></div>`).join("");
     const li = (a) => a.length ? a.map((t) => `<li class="border-l-2 border-slate-200 pl-3 num">${esc(t)}</li>`).join("") : `<li class="text-slate-400">目前没有。</li>`;
-    $("evSup").innerHTML = li(D.evidence.support); $("evCon").innerHTML = li(D.evidence.against);
+    $("evSup").innerHTML = li(view().evidence.support); $("evCon").innerHTML = li(view().evidence.against);
   }
 
   function sparkSvg(x) {

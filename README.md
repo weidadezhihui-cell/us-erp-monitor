@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 蓝线 | 12 个月前瞻 EPS ÷ 标普 500 − 10 年期美债 | 美联储公布的 LSEG I/B/E/S 前瞻市盈率，最近几周由 FactSet 周报接续 | 股价与利率每日，盈利预期每周或每月 |
 | 灰线 | 12 个月前瞻 EPS ÷ 标普 500 − 10 年期 TIPS | 同上；TIPS 用财政部官方数据，1999 至 2002 年用美联储 TIPS 曲线 | 同上 |
-| 红线 | Damodaran 隐含 ERP（默认），可切换为 TUM 或只算股息的 DDM | 与原图的 ASR 九模型综合值不同，见 [docs/RED_LINE.md](docs/RED_LINE.md) | 每月；默认模型 2008 年以前为年末值 |
+| 红线 | 慕尼黑工业大学（TUM）隐含市场风险溢价，2002 年起；Damodaran 与 DDM 为参考模型 | 公开指标中走势最接近原图的 ASR 综合模型，但不是同一个模型，见 [docs/RED_LINE.md](docs/RED_LINE.md) | 每月 |
 
 口径、限制和与原图的差异见 [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)。
 

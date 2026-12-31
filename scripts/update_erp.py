@@ -35,9 +35,11 @@ SOURCES = [
      "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve"),
     ("gsw", "美联储 TIPS 收益率曲线（GSW）", "灰线，1999 至 2002 年", "历史段", None,
      "https://www.federalreserve.gov/data/tips-yield-curve-and-inflation-compensation.htm"),
-    ("dam_m", "Damodaran 隐含 ERP（月度）", "红线，2008 年 9 月起", "每月", 45,
+    ("tum", "慕尼黑工业大学（TUM）隐含市场风险溢价", "红线（默认），2002 年起", "每月", 75,
+     "https://www.fa.mgt.tum.de/fm/research/data/"),
+    ("dam_m", "Damodaran 隐含 ERP（月度）", "红线参考模型，2008 年 9 月起", "每月", 45,
      "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm"),
-    ("dam_y", "Damodaran 隐含 ERP（年度）", "红线，2008 年以前；DDM 对照", "每年", 400,
+    ("dam_y", "Damodaran 隐含 ERP（年度）", "红线参考模型，2008 年以前；DDM 的输入", "每年", 400,
      "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histimpl.html"),
     ("hy", "ICE BofA 美国高收益债利差（FRED）", "信用利差", "每日", 6, "https://fred.stlouisfed.org/series/BAMLH0A0HYM2"),
     ("nfci", "芝加哥联储金融条件指数（FRED）", "金融条件", "每周", 14, "https://fred.stlouisfed.org/series/NFCI"),
@@ -47,20 +49,18 @@ SOURCES = [
      "https://www.federalreserve.gov/releases/h15/"),
     ("sec", "SEC EDGAR 财务数据", "微软、谷歌、亚马逊、Meta 的资本开支与现金流", "每季", 150,
      "https://www.sec.gov/edgar/search/"),
-    ("tum", "慕尼黑工业大学（TUM）隐含市场风险溢价", "红线替代模型，2002 年起", "每月", 75,
-     "https://www.fa.mgt.tum.de/fm/research/data/"),
 ]
 
 RED_PERIODS = [("1999–2000", "1999-01-01", "2000-12-31"), ("2008–2009", "2008-01-01", "2009-12-31"), ("2011–2012", "2011-01-01", "2012-12-31"),
                ("2020", "2020-01-01", "2020-12-31"), ("2022 至今", "2022-01-01", "9999-12-31")]
 
 
-def red_models(dm, dy, tum, ddm):
-    """红线的三种算法。默认仍是 Damodaran；另外两种只供切换比较，不参与其他计算。"""
+def red_models(dm, dy, tum, ddm, blue):
+    """红线的三种算法。排在第一的是默认红线 TUM；Damodaran 与 DDM 是参考模型。"""
     out = []
     for key, name, short, how, s, full in (
+            ("tum", "TUM", "分析师预期", "由 I/B/E/S 盈利与股息预期反推，已计入增长", tum, tum),
             ("dam", "Damodaran", "股息加回购", "由股息、回购与增长预期反推", dm, Series(list(dy.items()) + list(dm.items()))),
-            ("tum", "TUM", "分析师预期", "由 I/B/E/S 盈利与股息预期、账面价值反推", tum, tum),
             ("ddm", "DDM", "只算股息", "由股息与增长预期反推，不计回购", ddm, ddm)):
         if not s:
             continue
@@ -68,7 +68,9 @@ def red_models(dm, dy, tum, ddm):
         for label, a, b in RED_PERIODS:
             v = [x for d, x in full.items() if a <= d <= b]
             rng.append([label, r2(min(v)), r2(max(v))] if v else [label, None, None])
-        out.append({"key": key, "name": name, "short": short, "how": how, "value": round(s.last, 4), "date": s.last_date, "since": s.dates[0][:4],
+        d3 = s.dates[-4]        # 与蓝线比较时用同一段时间
+        out.append({"m3": s.last - s.d[d3], "blue3": blue.asof(s.last_date) - blue.asof(d3), "y1": s.last - s.d[s.dates[-13]],
+                    "v1999": full.asof("1999-12-31"), "key": key, "name": name, "short": short, "how": how, "value": round(s.last, 4), "date": s.last_date, "since": s.dates[0][:4],
                     "pct": model.percentile(s), "pct_2008": model.percentile(s.since("2008-09-01")), "m1": s.last - s.d[s.dates[-2]], "periods": rng})
     return out
 
@@ -157,21 +159,21 @@ def build(status, now=None):
 
     tum, ddm_in = load("erp_tum"), load_rows("erp_ddm_inputs")
     ddm_m = model.build_ddm(ddm_in, spx, y10) if ddm_in else Series()
-    reds = red_models(dm, dy, tum, ddm_m)
+    reds = red_models(dm, dy, tum, ddm_m, blue)
+    R = reds[0]
 
     t = blue.last_date
-    L = {"date": t, "blue": blue.last, "gray": gray.last, "red": dm.last, "red_date": dm.last_date, "ey": ey.last,
+    L = {"date": t, "blue": blue.last, "gray": gray.last, "red": R["value"], "red_date": R["date"], "red_model": R["key"], "ey": ey.last,
          "y10": y10.asof(t), "tips": tips.asof(t), "pe": 100 / ey.last, "eps": spx.asof(t) * ey.last / 100, "spx": spx.asof(t),
-         "blue_pct": model.percentile(blue), "gray_pct": model.percentile(gray), "red_pct": model.percentile(dm),
+         "blue_pct": model.percentile(blue), "gray_pct": model.percentile(gray), "red_pct": R["pct"],
          "blue_since": blue.dates[0][:4], "gray_since": gray.dates[0][:4],
-         "red_1999": dy.d["1999-12-31"], "ddm": ddm.last, "ddm_year": ddm.last_date[:4], "eps_date": pe.last_date}
-    L["red_alt"] = {m["key"]: m["value"] for m in reds}
+         "eps_date": pe.last_date}
     L["be"] = L["y10"] - L["tips"]
     W = {k: model.attribution(blue.date_asof(add_months(t, -n)), t, spx, eps, y10, tips)
          for k, n in (("1m", 1), ("3m", 3), ("12m", 12))}
     W = {k: v for k, v in W.items() if v}
     L["blue_1m"], L["gray_1m"] = (W["1m"]["blue"], W["1m"]["gray"]) if "1m" in W else (None, None)
-    L["red_1m"] = dm.last - dm.d[dm.dates[-2]]
+    L["red_1m"] = R["m1"]
 
     hy, nfci, icsa, ccsa = load("hy_oas"), load("nfci"), load("icsa"), load("ccsa")
     i4, c4 = ma4(icsa), ma4(ccsa)
@@ -189,8 +191,14 @@ def build(status, now=None):
          "y2": y2.last, "y2_3m": y2.last - y2.asof(add_months(y2.last_date, -3)),
          "drawdown": 100 * (spx.last / max(yr(spx).d.values()) - 1)}
     trig = insight.triggers(M)
-    cushion = (L["blue_pct"] + L["gray_pct"]) / 2
-    tone, text = insight.state(cushion, trig)
+    # 每个红线模型各有一套判定与解读；网页默认用第一套（TUM），切换模型时整套更换
+    views = {}
+    for x in reds:
+        refs = [r for r in reds if r is not x]
+        cushion = (L["blue_pct"] + L["gray_pct"] + x["pct"]) / 3
+        tone, text = insight.state(cushion, trig)
+        views[x["key"]] = {"summary": {"cushion": round(cushion), "tone": tone, "state": text},
+                           "insight": insight.daily(L, W, trig, M, x, refs), "evidence": insight.evidence(L, W, M, x, refs)}
 
     sg, pc = insight.sg, insight.pc
     hy3 = hy.last - hy.asof(add_months(hy.last_date, -3))
@@ -247,10 +255,9 @@ def build(status, now=None):
                  "gray_start": gray.dates[0], "daily_from": daily.dates[0], "tips_official_from": first, "red_monthly_from": dm.dates[0]},
         "latest": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in L.items()},
         "windows": {k: {a: (round(b, 4) if isinstance(b, float) else b) for a, b in v.items()} for k, v in W.items()},
-        "summary": {"cushion": round(cushion), "tone": tone, "state": text},
         "paths": insight.paths_to(insight.TARGET, L),
-        "insight": insight.daily(L, W, trig, M),
-        "indicators": ind, "triggers": trig, "evidence": insight.evidence(L, W, M), "stages": insight.stages(L, W, M),
+        "views": views,
+        "indicators": ind, "triggers": trig, "stages": insight.stages(L, W, M),
         "cases": cases(blue, gray, spx, pe), "red_models": reds, "sources": src, "qa": qa,
         "series": {"d": [int(d.replace("-", "")) for d in blue.dates], "blue": [round(v, 3) for v in blue.d.values()],
                    "gray": [r2(gray.d.get(d)) if d in gray.d else None for d in blue.dates],
