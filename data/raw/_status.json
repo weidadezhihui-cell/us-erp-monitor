@@ -1,71 +1,77 @@
 {
  "ccsa": {
-  "error": null,
+  "error": "fred.stlouisfed.org: ReadTimeout",
+  "last_error": "2026-12-31T06:05:17Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "dam_m": {
   "error": null,
-  "last_success": "2026-12-31T05:35:00Z",
-  "note": "上线前逐项从官方页面读取"
+  "last_success": "2026-12-31T05:59:43Z",
+  "note": ""
  },
  "dam_y": {
   "error": null,
-  "last_success": "2026-12-31T05:35:00Z",
-  "note": "上线前逐项从官方页面读取"
+  "last_success": "2026-12-31T05:59:44Z",
+  "note": ""
  },
  "factset": {
   "error": null,
-  "last_success": "2026-12-31T05:35:00Z",
-  "note": "上线前逐项从官方页面读取"
+  "last_success": "2026-12-31T05:59:43Z",
+  "note": "新增 3 期"
  },
  "fsr": {
   "error": null,
-  "last_success": "2026-12-31T05:35:00Z",
-  "note": "上线前逐项从官方页面读取"
+  "last_success": "2026-12-31T05:59:35Z",
+  "note": "没有新一期"
  },
  "gsw": {
   "error": null,
-  "last_success": "2026-12-31T05:35:00Z",
-  "note": "上线前逐项从官方页面读取"
+  "last_success": "2026-12-31T05:59:35Z",
+  "note": "1999–2003"
  },
  "hy": {
-  "error": null,
+  "error": "fred.stlouisfed.org: ReadTimeout",
+  "last_error": "2026-12-31T06:01:07Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "icsa": {
-  "error": null,
+  "error": "fred.stlouisfed.org: ReadTimeout",
+  "last_error": "2026-12-31T06:03:54Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "nfci": {
-  "error": null,
+  "error": "fred.stlouisfed.org: ReadTimeout",
+  "last_error": "2026-12-31T06:02:30Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "sec": {
-  "error": null,
+  "error": "data.sec.gov: HTTPError",
+  "last_error": "2026-12-31T06:05:20Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  },
  "spx": {
   "error": null,
-  "last_success": "2026-12-31T05:35:00Z",
-  "note": "上线前逐项从官方页面读取"
+  "last_success": "2026-12-31T05:55:24Z",
+  "note": "Yahoo"
  },
  "tips": {
   "error": null,
-  "last_success": "2026-12-31T05:35:00Z",
-  "note": "上线前逐项从官方页面读取"
+  "last_success": "2026-12-31T05:58:11Z",
+  "note": "单一来源（fred.stlouisfed.org: ReadTimeout）"
  },
  "y10": {
   "error": null,
-  "last_success": "2026-12-31T05:35:00Z",
-  "note": "上线前逐项从官方页面读取"
+  "last_success": "2026-12-31T05:56:48Z",
+  "note": "单一来源（fred.stlouisfed.org: ReadTimeout）"
  },
  "y2": {
-  "error": null,
+  "error": "fred.stlouisfed.org: ReadTimeout",
+  "last_error": "2026-12-31T05:59:34Z",
   "last_success": "2026-12-31T05:35:00Z",
   "note": "上线前逐项从官方页面读取"
  }
