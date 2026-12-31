@@ -26,8 +26,8 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Update data
         env:
-          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}            # 可选：FRED 网页下载受限时的备用
-          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}  # 可选：SEC 要求的联系方式
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}            # 高收益债利差、NFCI、初请、续请
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}  # SEC 要求的联系邮箱
         run: python scripts/update_erp.py
       - name: Commit data
         run: |

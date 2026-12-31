@@ -8,6 +8,7 @@ import os
 import re
 import time
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -292,12 +293,20 @@ def damodaran_annual():
 
 
 # ---------- 标普 500 ----------
+def last_closed_day(now=None) -> str:
+    """纽约时间 16:30 以后才承认当天的收盘价，避免把盘中价格当成收盘价。"""
+    ny = now or datetime.now(ZoneInfo("America/New_York"))
+    d = ny.date() if (ny.hour, ny.minute) >= (16, 30) else ny.date() - timedelta(days=1)
+    return d.isoformat()
+
+
 def spx_yahoo(start) -> Series:
     import yfinance as yf
     df = yf.Ticker("^GSPC").history(start=start, auto_adjust=False)
     if df is None or df.empty:
         raise SourceError("Yahoo 没有返回标普 500 数据")
-    return Series((i.strftime("%Y-%m-%d"), float(v)) for i, v in df["Close"].items() if v == v)
+    end = last_closed_day()
+    return Series((k, v) for k, v in ((i.strftime("%Y-%m-%d"), float(v)) for i, v in df["Close"].items() if v == v) if k <= end)
 
 
 # ---------- SEC EDGAR：四家云巨头 ----------

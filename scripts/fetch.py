@@ -65,7 +65,9 @@ def upd_spx():
         src = "Yahoo，与 FRED 核对一致" if both else src
     if any(v <= 0 for v in new.d.values()) or (old and abs(new.last / old.asof(new.last_date) - 1) > 0.25):
         raise S.SourceError("标普 500 新值异常，未采用")
-    save("spx", new if full and src != "FRED" else old.merged(new), 2)
+    out = new if full and src != "FRED" else old.merged(new)
+    end = S.last_closed_day()
+    save("spx", Series((d, v) for d, v in out.items() if d <= end), 2)
     return src
 
 

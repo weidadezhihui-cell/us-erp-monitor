@@ -232,10 +232,10 @@ def build(status, now=None):
 
 
 def first_daily(s: Series):
-    """从哪一天起是连续的逐日数据（相邻间隔都不超过 6 天）。"""
+    """从哪一天起是连续的逐日数据（相邻间隔都不超过 8 天，容纳 2001 年 9 月休市）。"""
     k = s.dates
     i = len(k) - 1
-    while i > 0 and (date.fromisoformat(k[i]) - date.fromisoformat(k[i - 1])).days <= 6:
+    while i > 0 and (date.fromisoformat(k[i]) - date.fromisoformat(k[i - 1])).days <= 8:
         i -= 1
     return k[i]
 

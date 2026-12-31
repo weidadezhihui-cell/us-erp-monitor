@@ -63,6 +63,10 @@ class Parsers(unittest.TestCase):
         self.assertEqual(S.match_price_date(spx, date(2026, 12, 18)), ("2026-12-17", False))
         self.assertEqual(S.match_price_date(spx, date(2026, 12, 18), 6974.08), ("2026-12-16", True))
 
+    def test_intraday_is_not_a_close(self):
+        f = lambda h, m: S.last_closed_day(datetime(2026, 12, 31, h, m))
+        self.assertEqual((f(9, 55), f(16, 29), f(16, 30), f(18, 40)), ("2026-12-30", "2026-12-30", "2026-12-31", "2026-12-31"))
+
     def test_damodaran(self):
         from openpyxl import Workbook
         wb = Workbook(); ws = wb.active; ws.title = "Historical ERP"
