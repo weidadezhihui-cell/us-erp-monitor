@@ -346,7 +346,7 @@
     }).join("");
 
     $("indicators").innerHTML = D.indicators.map((x, i) => `
-      <div class="panel p-4"><div class="flex items-start justify-between gap-2"><div><h4 class="text-sm font-bold text-slate-900">${i + 1}. ${x.title}</h4><div class="text-[11px] text-slate-500 num">${x.freq}更新 · 观测日 ${x.date}</div></div>${badge(x.level)}</div>
+      <div class="panel p-4"><div class="flex items-start justify-between gap-2"><div><h4 class="text-sm font-bold text-slate-900">${i + 1}. ${x.title}</h4><div class="text-[11px] text-slate-500 num">${x.freq}更新 · 观测日 ${x.dates || x.date}</div></div>${badge(x.level)}</div>
         <div class="grid grid-cols-2 ${x.metrics.length > 3 ? "sm:grid-cols-4" : "sm:grid-cols-3"} gap-3 mt-3 num">${x.metrics.map(([n, a, b]) => `<div><div class="text-[11px] text-slate-500">${n}</div><div class="text-base font-bold text-slate-900">${a}</div><div class="text-[11px] text-slate-500">${b}</div></div>`).join("")}</div>
         ${sparkSvg(x)}
         ${x.each ? eachTable(x.each) : ""}

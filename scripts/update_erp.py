@@ -176,13 +176,13 @@ def build(status, now=None):
          "spark": spark(tips, 60, add_months(t, -36)), "spark_label": "10Y TIPS，近三年",
          "text": (f"实际利率高于 {hi[:7]} 的 {pc(prior.d[hi])}，处在 2009 年以来最高区域。" if L["tips"] > prior.d[hi] else "实际利率低于上一轮高点。")
                  + ("灰线已跌破 2%。" if L["gray"] < 2 else f"灰线离 2% 还有 {L['gray'] - 2:.2f} 个百分点。")},
-        {"key": "credit", "title": "信用利差与金融条件", "level": trig["credit"], "freq": "每日 / 每周", "date": hy.last_date, "src": ["hy", "nfci"],
+        {"key": "credit", "title": "信用利差与金融条件", "level": trig["credit"], "freq": "每日 / 每周", "date": hy.last_date, "dates": f"利差 {hy.last_date}，NFCI {nfci.last_date}", "src": ["hy", "nfci"],
          "metrics": [["高收益债利差", pc(hy.last), f"三个月 {sg(hy3)}"], ["一年低点", pc(M["hy_low"]), ""],
                      ["NFCI", sg(nfci.last), "0 为历史平均，负值偏松"]],
          "spark": spark(hy, 60), "spark_label": "高收益债利差，近一年",
          "text": ("利差已到破位水平。" if hy.last >= 4.2 else "利差已离开低点，但还不是破位水平。" if hy.last - M["hy_low"] >= .5 else "信用市场没有压力迹象。")
                  + ("整体金融条件已经收紧。" if nfci.last >= 0 else "整体金融条件仍然宽松，逼政策转向的压力不足。")},
-        {"key": "labor", "title": "就业与盈利预期", "level": trig["labor"], "freq": "每周", "date": icsa.last_date, "src": ["icsa", "ccsa", "factset"],
+        {"key": "labor", "title": "就业与盈利预期", "level": trig["labor"], "freq": "每周", "date": icsa.last_date, "dates": f"初请 {icsa.last_date}，续请 {ccsa.last_date}，盈利预期 {L['eps_date']}", "src": ["icsa", "ccsa", "factset"],
          "metrics": [["初请四周均值", f"{i4.last / 1e4:.1f} 万", vs(M["icsa_vs_low"])],
                      ["续请", f"{ccsa.last / 1e4:.0f} 万", vs(M["ccsa_vs_low"])],
                      ["前瞻盈利预期", f"{sg(e3, 1)}%" if e3 is not None else "—", "三个月变动"]],

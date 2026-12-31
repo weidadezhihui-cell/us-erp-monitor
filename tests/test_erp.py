@@ -205,6 +205,12 @@ class Degrade(unittest.TestCase):
                 fetch.upd_y10()
         self.assertEqual(store.load("y10").d, old.d)
 
+    def test_each_indicator_shows_its_own_date(self):
+        i = {x["key"]: x for x in update_erp.build({})["indicators"]}
+        for key, names in (("credit", ("hy_oas", "nfci")), ("labor", ("icsa", "ccsa"))):
+            for n in names:
+                self.assertIn(store.load(n).last_date, i[key]["dates"])
+
     def test_payload_is_strict_json(self):
         p = update_erp.build({})
         json.dumps(p, allow_nan=False)
