@@ -286,10 +286,46 @@ def parse_damodaran_annual(rows):
     return Series(f), Series(d)
 
 
-def damodaran_annual():
+def damodaran_annual_rows():
     import xlrd
     s = xlrd.open_workbook(file_contents=get("https://pages.stern.nyu.edu/~adamodar/pc/datasets/histimpl.xls").content).sheet_by_index(0)
-    return parse_damodaran_annual([s.row_values(i) for i in range(s.nrows)])
+    return [s.row_values(i) for i in range(s.nrows)]
+
+
+def parse_damodaran_inputs(rows):
+    """只算股息的 DDM 所需输入：年末股息、增长率，以及他公布的 DDM 结果（用来核对重算）。"""
+    h = next(i for i, r in enumerate(rows) if str(r[0]).strip() == "Year")
+    head = [" ".join(str(x).split()) for x in rows[h]]
+    c = {k: head.index(n) for k, n in (("dividends", "Dividends*"), ("smoothed_growth", "Smoothed Growth"),
+                                       ("analyst_growth", "Analyst Growth Estimate"), ("published_ddm", "Implied Premium (DDM)"))}
+    out = []
+    for r in rows[h + 1:]:
+        y = _num(r[0])
+        if not y or not 1960 <= y <= 2100:
+            break
+        v = {k: _num(r[i]) for k, i in c.items()}
+        if y >= 1988 and all(v.values()):
+            out.append({"year": int(y), **{k: round(x, 6) for k, x in v.items()}})
+    if len(out) < 37 or any(b["year"] - a["year"] != 1 for a, b in zip(out, out[1:])):
+        raise SourceError("Damodaran 年度表的 DDM 输入不完整")
+    return out
+
+
+# ---------- 慕尼黑工业大学：由分析师预期反推的市场风险溢价 ----------
+TUM_URL = "https://www.fa.mgt.tum.de/fileadmin/w00chf/fm/docs/icoc_time_series.csv"
+
+
+def parse_tum(text) -> Series:
+    """美国的 IMRP_RIM（隐含市场风险溢价），原值为小数，换算成百分数。"""
+    out = [(r["date"], round(100 * float(r["IMRP_RIM"]), 4)) for r in csv.DictReader(io.StringIO(text))
+           if r.get("country") == "US" and r.get("IMRP_RIM")]
+    if len(out) < 290 or not all(0 < v < 12 for _, v in out):
+        raise SourceError("TUM 数据格式有变化")
+    return Series(out)
+
+
+def tum_us() -> Series:
+    return parse_tum(get(TUM_URL).content.decode("utf-8-sig"))
 
 
 # ---------- 标普 500 ----------

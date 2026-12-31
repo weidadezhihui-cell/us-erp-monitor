@@ -47,7 +47,30 @@ SOURCES = [
      "https://www.federalreserve.gov/releases/h15/"),
     ("sec", "SEC EDGAR 财务数据", "微软、谷歌、亚马逊、Meta 的资本开支与现金流", "每季", 150,
      "https://www.sec.gov/edgar/search/"),
+    ("tum", "慕尼黑工业大学（TUM）隐含市场风险溢价", "红线替代模型，2002 年起", "每月", 75,
+     "https://www.fa.mgt.tum.de/fm/research/data/"),
 ]
+
+RED_PERIODS = [("1999–2000", "1999-01-01", "2000-12-31"), ("2008–2009", "2008-01-01", "2009-12-31"), ("2011–2012", "2011-01-01", "2012-12-31"),
+               ("2020", "2020-01-01", "2020-12-31"), ("2022 至今", "2022-01-01", "9999-12-31")]
+
+
+def red_models(dm, dy, tum, ddm):
+    """红线的三种算法。默认仍是 Damodaran；另外两种只供切换比较，不参与其他计算。"""
+    out = []
+    for key, name, short, how, s, full in (
+            ("dam", "Damodaran", "股息加回购", "由股息、回购与增长预期反推", dm, Series(list(dy.items()) + list(dm.items()))),
+            ("tum", "TUM", "分析师预期", "由 I/B/E/S 盈利与股息预期、账面价值反推", tum, tum),
+            ("ddm", "DDM", "只算股息", "由股息与增长预期反推，不计回购", ddm, ddm)):
+        if not s:
+            continue
+        rng = []
+        for label, a, b in RED_PERIODS:
+            v = [x for d, x in full.items() if a <= d <= b]
+            rng.append([label, r2(min(v)), r2(max(v))] if v else [label, None, None])
+        out.append({"key": key, "name": name, "short": short, "how": how, "value": round(s.last, 4), "date": s.last_date, "since": s.dates[0][:4],
+                    "pct": model.percentile(s), "pct_2008": model.percentile(s.since("2008-09-01")), "m1": s.last - s.d[s.dates[-2]], "periods": rng})
+    return out
 
 
 def ma4(s: Series) -> Series:
@@ -132,12 +155,17 @@ def build(status, now=None):
     dy = Series((d, v) for d, v in dy.items() if "1988-12-31" <= d < dm.dates[0])
     ddm = ddm.since("1988-12-31")
 
+    tum, ddm_in = load("erp_tum"), load_rows("erp_ddm_inputs")
+    ddm_m = model.build_ddm(ddm_in, spx, y10) if ddm_in else Series()
+    reds = red_models(dm, dy, tum, ddm_m)
+
     t = blue.last_date
     L = {"date": t, "blue": blue.last, "gray": gray.last, "red": dm.last, "red_date": dm.last_date, "ey": ey.last,
          "y10": y10.asof(t), "tips": tips.asof(t), "pe": 100 / ey.last, "eps": spx.asof(t) * ey.last / 100, "spx": spx.asof(t),
          "blue_pct": model.percentile(blue), "gray_pct": model.percentile(gray), "red_pct": model.percentile(dm),
          "blue_since": blue.dates[0][:4], "gray_since": gray.dates[0][:4],
          "red_1999": dy.d["1999-12-31"], "ddm": ddm.last, "ddm_year": ddm.last_date[:4], "eps_date": pe.last_date}
+    L["red_alt"] = {m["key"]: m["value"] for m in reds}
     L["be"] = L["y10"] - L["tips"]
     W = {k: model.attribution(blue.date_asof(add_months(t, -n)), t, spx, eps, y10, tips)
          for k, n in (("1m", 1), ("3m", 3), ("12m", 12))}
@@ -201,7 +229,8 @@ def build(status, now=None):
 
     asof = {"fsr": ibes_date(fed[-1]["ym"]), "factset": fs[-1]["price_date"] if fs else None, "spx": spx.last_date, "y10": y10.last_date,
             "tips": dfii.last_date, "gsw": gsw.dates[-1] if gsw else None, "dam_m": dm.last_date, "dam_y": ddm.last_date,
-            "hy": hy.last_date, "nfci": nfci.last_date, "icsa": icsa.last_date, "ccsa": ccsa.last_date, "y2": y2.last_date, "sec": C["end"]}
+            "hy": hy.last_date, "nfci": nfci.last_date, "icsa": icsa.last_date, "ccsa": ccsa.last_date, "y2": y2.last_date, "sec": C["end"],
+            "tum": tum.last_date if tum else None}
     src = []
     for key, name, use, freq, lag, url in SOURCES:
         st = status.get(key, {})
@@ -211,6 +240,7 @@ def build(status, now=None):
                     "error": st.get("error"), "note": st.get("note", "")})
 
     qa = checks(fed, fs, spx, pe, eps, blue, gray, y10, tips, dfii, gsw, W)
+    qa += check_ddm(ddm_in, ddm_m)
     daily = blue.since(first_daily(blue))
     payload = {
         "meta": {"updated_at_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "trading_date": t, "blue_start": blue.dates[0],
@@ -221,12 +251,13 @@ def build(status, now=None):
         "paths": insight.paths_to(insight.TARGET, L),
         "insight": insight.daily(L, W, trig, M),
         "indicators": ind, "triggers": trig, "evidence": insight.evidence(L, W, M), "stages": insight.stages(L, W, M),
-        "cases": cases(blue, gray, spx, pe), "sources": src, "qa": qa,
+        "cases": cases(blue, gray, spx, pe), "red_models": reds, "sources": src, "qa": qa,
         "series": {"d": [int(d.replace("-", "")) for d in blue.dates], "blue": [round(v, 3) for v in blue.d.values()],
                    "gray": [r2(gray.d.get(d)) if d in gray.d else None for d in blue.dates],
                    "red_m": [[int(d.replace("-", "")), round(v, 2)] for d, v in dm.items()],
                    "red_y": [[int(d.replace("-", "")), round(v, 2)] for d, v in dy.items()],
-                   "ddm": [[int(d.replace("-", "")), round(v, 2)] for d, v in ddm.items()]},
+                   "red_tum": [[int(d.replace("-", "")), round(v, 2)] for d, v in tum.items()],
+                   "red_ddm": [[int(d.replace("-", "")), round(v, 2)] for d, v in ddm_m.items()]},
     }
     return payload
 
@@ -265,6 +296,16 @@ def checks(fed, fs, spx, pe, eps, blue, gray, y10, tips, dfii, gsw, W):
         m = sum(a - b for a, b in both) / len(both)
         add("GSW 与官方 TIPS 重叠期", abs(m) < .2, f"2003 年平均相差 {m:+.2f} 个百分点")
     return out
+
+
+def check_ddm(rows, ddm):
+    """重算的 DDM 与 Damodaran 公布的年末值逐年核对。"""
+    ends = {d[:4]: v for d, v in ddm.items() if d[5:7] == "12"}
+    e = [abs(ends[str(r["year"])] - 100 * float(r["published_ddm"])) for r in rows if str(r["year"]) in ends]
+    if len(e) < 30:
+        return []
+    m = sum(e) / len(e)
+    return [{"name": "DDM 重算与 Damodaran 公布值", "ok": m < .25, "detail": f"{len(e)} 个年末平均相差 {m:.2f} 个百分点"}]
 
 
 def main():

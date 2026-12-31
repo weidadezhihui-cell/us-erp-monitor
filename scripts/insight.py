@@ -131,8 +131,9 @@ def daily(L, W, trig, m):
                         f"灰线处在 {L['gray_since']} 年以来第 {L['gray_pct']:.0f} 百分位，{gtxt}。"
                         f"红线是 Damodaran 的月度值，处在 2008 年 9 月以来第 {L['red_pct']:.0f} 百分位，"
                         + (f"但仍高于 1999 年底的 {pc(L['red_1999'])}。" if L["red"] > L["red_1999"] else f"已低于 1999 年底的 {pc(L['red_1999'])}。"),
-                "alt": f"红线与原报告的复合模型口径不同：原报告读数 1.62%，Damodaran 把回购计入现金回报，中枢高得多。"
-                       f"只算股息的 DDM 口径，{L['ddm_year']} 年底为 {pc(L['ddm'])}。"})
+                "alt": "红线的绝对水平取决于模型：" + "，".join(
+                    f"{n} {pc(L['red_alt'][k])}" for k, n in (("dam", "计入回购（Damodaran，默认）"), ("tum", "按分析师预期（TUM）"), ("ddm", "只算股息（DDM）")) if k in L["red_alt"])
+                       + "。原报告的复合模型 2026 年 12 月底为 1.62%。"})
 
     # 2 方向
     if m1:

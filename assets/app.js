@@ -1,13 +1,13 @@
 "use strict";
 (function () {
-  const C = { blue: "#1a34e8", gray: "#8c8c8c", red: "#e0281e", ddm: "#f59e0b", axis: "#1a34e8" };
+  const C = { blue: "#1a34e8", gray: "#8c8c8c", red: "#e0281e", dam: "#9f1239", tum: "#0d9488", ddm: "#d97706", axis: "#1a34e8" };
   const DAY = 864e5;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const ms = (n) => Date.UTC(Math.floor(n / 1e4), Math.floor(n / 100) % 100 - 1, n % 100);
   const iso = (t) => new Date(t).toISOString().slice(0, 10);
   const pc = (v, n = 2) => (v == null ? "—" : v.toFixed(n).replace("-", "−") + "%");
-  const sg = (v, n = 2) => (v == null ? "—" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(n));
+  const sg = (v, n = 2) => (v == null ? "—" : !+v.toFixed(n) ? (0).toFixed(n) : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(n));
   const LV = {
     green: ["平静", "bg-emerald-50 text-emerald-700 border-emerald-300"],
     amber: ["观察", "bg-amber-50 text-amber-800 border-amber-300"],
@@ -23,10 +23,10 @@
   ];
   const RANGES = [["1Y", 1], ["5Y", 5], ["10Y", 10], ["20Y", 20], ["ALL", 0]];
 
-  const S = { range: "ALL", events: true, ddm: false, hide: {}, hover: null };
+  const S = { range: "ALL", events: true, redKey: "dam", redAll: false, hide: {}, hover: null };
   let D, P, chart;
 
-  fetch("data/erp_data.json?t=" + Math.floor(Date.now() / 6e5))
+  fetch("data/erp_data.json?t=" + Math.floor(Date.now() / 6e5) + "&v=2")
     .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then((d) => { D = d; render(); })
     .catch((e) => {
@@ -65,19 +65,27 @@
     const blue = [], gray = [];
     x.forEach((t, i) => { blue.push({ x: t, y: s.blue[i] }); if (s.gray[i] != null) gray.push({ x: t, y: s.gray[i] }); });
     const red = pts(s.red_m), redY = pts(s.red_y);
-    P = { blue, gray, red, redY: redY.concat(red.slice(0, 1)), redYonly: redY, ddm: pts(s.ddm), last: x[x.length - 1] };
+    P = { blue, gray, reds: { dam: red, tum: pts(s.red_tum), ddm: pts(s.red_ddm) }, damY: redY, last: x[x.length - 1] };
+    pickRed("dam");
+  }
+
+  // 选中的红线模型；只有 Damodaran 在 2008 年 9 月以前是年末值
+  const redModel = () => D.red_models.find((m) => m.key === S.redKey);
+  function pickRed(k) {
+    S.redKey = k; P.red = P.reds[k];
+    P.redYonly = k === "dam" ? P.damY : []; P.redY = k === "dam" ? P.damY.concat(P.red.slice(0, 1)) : [];
   }
 
   function lineCards() {
-    const L = D.latest;
+    const L = D.latest, R = redModel();
     const defs = [
       ["blue", "蓝线：前瞻 ERP", "前瞻盈利收益率 − 10 年期美债", L.blue, L.blue_pct, L.blue_since + " 年以来", L.blue_1m, L.date + " · 日频"],
       ["gray", "灰线：实际利率口径", "前瞻盈利收益率 − 10 年期 TIPS", L.gray, L.gray_pct, L.gray_since + " 年以来", L.gray_1m, L.date + " · 日频"],
-      ["red", "红线：隐含 ERP（Damodaran）", "由现金回报与增长预期反推，替代口径", L.red, L.red_pct, "2008 年以来", L.red_1m, L.red_date + " · 月频，非每日"],
+      ["red", `红线：隐含 ERP（${R.name}，${R.short}）`, R.how + (S.redKey === "dam" ? "，默认模型" : "，替代模型"), R.value, R.pct, R.since + " 年以来", R.m1, R.date + " · 月频，非每日"],
     ];
     $("lineCards").innerHTML = defs.map(([k, n, f, v, p, since, m, dt]) => `
-      <button data-k="${k}" aria-pressed="true" class="flex flex-col justify-start items-stretch text-left rounded-lg border border-slate-200 bg-white hover:bg-slate-50 p-3">
-        <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-slate-800 flex items-center gap-2"><i class="inline-block w-4 h-1 rounded" style="background:${C[k]}"></i>${n}</span><span class="tg text-[11px] text-slate-400">显示中</span></div>
+      <button data-k="${k}" aria-pressed="${!S.hide[k]}" class="flex flex-col justify-start items-stretch text-left rounded-lg border border-slate-200 bg-white hover:bg-slate-50 p-3 ${S.hide[k] ? "opacity-50" : ""}">
+        <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-slate-800 flex items-center gap-2"><i class="inline-block w-4 h-1 rounded" style="background:${C[k]}"></i>${n}</span><span class="tg text-[11px] text-slate-400 whitespace-nowrap">${S.hide[k] ? "已隐藏" : "显示中"}</span></div>
         <div class="text-[11px] text-slate-500 mt-0.5">${f}</div>
         <div class="flex items-baseline gap-3 mt-1.5 num"><span class="text-2xl font-black" style="color:${k === "gray" ? "#5f6670" : C[k]}">${pc(v)}</span>
           <span class="text-xs text-slate-600">${since}第 <strong>${Math.round(p)}</strong> 百分位</span></div>
@@ -99,7 +107,14 @@
     $("ranges").addEventListener("click", (e) => { const r = e.target.dataset.r; if (r) { S.range = r; paint(); refresh(); } });
     paint();
     $("btnEvents").addEventListener("click", (e) => { S.events = !S.events; e.target.textContent = S.events ? "隐藏周期标记" : "显示周期标记"; refresh(); });
-    $("btnDdm").addEventListener("click", (e) => { S.ddm = !S.ddm; e.target.className = S.ddm ? on : off; refresh(); });
+    const paintRed = () => $("redPick").querySelectorAll("button").forEach((b) => { const s = b.dataset.m === S.redKey; b.className = s ? on : off; b.setAttribute("aria-pressed", String(s)); });
+    $("redPick").innerHTML = D.red_models.map((m) => `<button data-m="${m.key}">${m.name}：${m.short}${m.key === "dam" ? "（默认）" : ""}</button>`).join("");
+    $("redPick").addEventListener("click", (e) => { const m = e.target.dataset.m; if (m) { pickRed(m); S.hide.red = false; paintRed(); lineCards(); refresh(); } });
+    $("btnRedAll").addEventListener("click", (e) => { S.redAll = !S.redAll; e.target.className = S.redAll ? on : off; e.target.setAttribute("aria-pressed", String(S.redAll)); refresh(); });
+    paintRed();
+    const rows = D.red_models[0].periods.map((p, i) => `<tr class="border-t border-slate-100"><td class="py-1.5 pr-3 font-semibold text-slate-800 whitespace-nowrap">${p[0]}</td>${D.red_models.map((m) => { const q = m.periods[i]; return `<td class="py-1.5 pr-3 whitespace-nowrap">${q[1] == null ? "没有数据" : pc(q[1]) + " 至 " + pc(q[2])}</td>`; }).join("")}</tr>`);
+    rows.push(`<tr class="border-t border-slate-100"><td class="py-1.5 pr-3 font-semibold text-slate-800 whitespace-nowrap">最新值</td>${D.red_models.map((m) => `<td class="py-1.5 pr-3 whitespace-nowrap"><strong>${pc(m.value)}</strong>，2008 年 9 月以来第 ${Math.round(m.pct_2008)} 百分位</td>`).join("")}</tr>`);
+    $("redPeriods").innerHTML = `<table class="w-full min-w-[640px] text-left num"><thead class="text-slate-500"><tr><th class="py-1.5 pr-3 font-medium">时期</th>${D.red_models.map((m) => `<th class="py-1.5 pr-3 font-medium">${m.name}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
   }
 
   // ---------- 图表 ----------
@@ -128,7 +143,7 @@
       { ...base, label: "blue", data: slice(P.blue, lo, hi), borderColor: C.blue, hidden: S.hide.blue },
       { ...base, label: "redY", data: lo < P.red[0].x ? slice(P.redY, lo, hi) : [], borderColor: C.red, borderDash: [5, 4], pointRadius: 2, pointBackgroundColor: C.red, hidden: S.hide.red },
       { ...base, label: "red", data: slice(P.red, lo, hi), borderColor: C.red, borderWidth: 1.8, pointRadius: short ? 2.2 : 0, pointBackgroundColor: C.red, hidden: S.hide.red },
-      { ...base, label: "ddm", data: slice(P.ddm, lo, hi), borderColor: C.ddm, borderDash: [2, 3], pointRadius: 2.5, pointBackgroundColor: C.ddm, hidden: !S.ddm },
+      ...(S.redAll ? D.red_models.filter((m) => m.key !== S.redKey).map((m) => ({ ...base, label: m.key, data: slice(P.reds[m.key], lo, hi), borderColor: C[m.key], borderDash: [4, 3], borderWidth: 1.5 })) : []),
     ];
   }
 
@@ -223,7 +238,8 @@
 
   function note() {
     const m = D.meta;
-    $("chartNote").textContent = `蓝线自 ${m.blue_start.slice(0, 4)} 年起；灰线自 ${m.gray_start.slice(0, 4)} 年起，更早没有公开 TIPS 日度数据，留空。红线虚线段为年末值，实线段为月度值，不逐日更新。` +
+    $("chartNote").textContent = `蓝线自 ${m.blue_start.slice(0, 4)} 年起；灰线自 ${m.gray_start.slice(0, 4)} 年起，更早没有公开 TIPS 日度数据，留空。${{ dam: "红线虚线段为年末值，实线段为月度值", tum: "红线为月度值，自 2002 年起", ddm: "红线每月一个值，股息与增长率用最近一个年末值" }[S.redKey]}，不逐日更新。` +
+      (S.redAll ? `虚线为其他模型：${D.red_models.filter((m) => m.key !== S.redKey).map((m) => `${{ dam: "深红", tum: "青色", ddm: "橙色" }[m.key]}是 ${m.name}`).join("，")}。` : "") +
       (m.daily_from > "1995-01-01" ? `目前 ${m.daily_from} 之后为逐日数据，之前每月一个观测点；首次自动更新后，历史段会补成逐日。` : "");
   }
 
@@ -236,10 +252,10 @@
       if (px < a.left || px > a.right) return leave();
       const p = nearest(P.blue, chart.scales.x.getValueForPixel(px)), t = p.x;
       S.hover = t; chart.draw();
-      const g = nearest(P.gray, t, true), rm = nearest(P.red, t, true), ry = rm ? null : nearest(P.redYonly, t, true), dd = nearest(P.ddm, t, true);
-      const row = (k, n, v, x) => `<div class="flex justify-between gap-4"><span style="color:${k === "gray" ? "#5f6670" : k === "ddm" ? "#b45309" : C[k]}">${n}</span><strong>${pc(v)}</strong></div>${x ? `<div class="text-[11px] text-slate-400 text-right">${x}</div>` : ""}`;
+      const g = nearest(P.gray, t, true), rm = nearest(P.red, t, true), ry = rm ? null : nearest(P.redYonly, t, true);
+      const row = (k, n, v, x) => `<div class="flex justify-between gap-4"><span style="color:${k === "gray" ? "#5f6670" : C[k]}">${n}</span><strong>${pc(v)}</strong></div>${x ? `<div class="text-[11px] text-slate-400 text-right">${x}</div>` : ""}`;
       tip.innerHTML = `<div class="font-bold text-slate-800 mb-1">${iso(t)}</div>` + row("blue", "蓝线", p.y) + row("gray", "灰线", g && Math.abs(g.x - t) < 7 * DAY ? g.y : null) +
-        row("red", "红线", rm ? rm.y : ry && ry.y, rm ? iso(rm.x).slice(0, 7) + " 月值" : ry ? iso(ry.x).slice(0, 4) + " 年末值" : "") + (S.ddm && dd ? row("ddm", "DDM", dd.y, iso(dd.x).slice(0, 4) + " 年末值") : "");
+        row("red", "红线", rm ? rm.y : ry && ry.y, rm ? iso(rm.x).slice(0, 7) + " 月值" : ry ? iso(ry.x).slice(0, 4) + " 年末值" : "") + (S.redAll ? D.red_models.filter((m) => m.key !== S.redKey).map((m) => { const q = nearest(P.reds[m.key], t, true); return q ? row(m.key, m.name, q.y, iso(q.x).slice(0, 7) + " 月值") : ""; }).join("") : "");
       tip.style.display = "block";
       const w = tip.offsetWidth, hx = chart.scales.x.getPixelForValue(t);
       tip.style.left = (hx + w + 16 > a.right ? hx - w - 12 : hx + 12) + "px"; tip.style.top = a.top + 6 + "px";

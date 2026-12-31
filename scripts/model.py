@@ -4,6 +4,7 @@
 蓝线 = 12 个月前瞻 EPS ÷ 标普 500 − 10 年期美债收益率
 灰线 = 12 个月前瞻 EPS ÷ 标普 500 − 10 年期 TIPS 实际收益率
 红线 = Damodaran 隐含 ERP（另行读取，不在这里计算）
+红线替代模型之一 = 只算股息的两阶段 DDM（用 Damodaran 的公式与输入，每月重算）
 """
 from __future__ import annotations
 
@@ -115,3 +116,37 @@ def timing_check(fed_pe: list, spx: Series, months=None) -> dict | None:
             return None
         out[name] = 100 * statistics.pstdev(b - a for a, b in zip(e, e[1:]))
     return out
+
+
+# ---------- 红线替代模型：只算股息的两阶段 DDM ----------
+def implied_premium(price, cash, rf, g, years=5) -> float:
+    """Damodaran 的两阶段模型：前 5 年按 g 增长，之后按无风险利率永续增长。返回小数形式的风险溢价。"""
+    lo, hi = rf + 1e-6, rf + 0.4
+    for _ in range(60):
+        k = (lo + hi) / 2
+        pv = sum(cash * (1 + g) ** t / (1 + k) ** t for t in range(1, years + 1))
+        pv += cash * (1 + g) ** years * (1 + rf) / ((k - rf) * (1 + k) ** years)
+        lo, hi = (k, hi) if pv > price else (lo, k)
+    return (lo + hi) / 2 - rf
+
+
+def ddm_growth(row) -> float:
+    """沿用他自己的选择：1999 年以前用平滑增长率，2000 年起用分析师增长率。"""
+    return float(row["smoothed_growth"] if int(row["year"]) < 2000 else row["analyst_growth"])
+
+
+def build_ddm(inputs: list, spx: Series, y10: Series) -> Series:
+    """每月最后一个交易日一个值。股息与增长率用当时已有的最近一个年末值，股价与利率用当天的值。"""
+    rows = {int(r["year"]): r for r in inputs}
+    ends = {}
+    for d in spx.dates:
+        ends[d[:7]] = d
+    out = []
+    for ym, d in ends.items():
+        y = int(ym[:4])
+        avail = [k for k in rows if k <= (y if ym[5:] == "12" else y - 1) and k >= y - 2]
+        rf = y10.asof(d, YIELD_GAP)
+        if avail and rf is not None:
+            r = rows[max(avail)]
+            out.append((d, 100 * implied_premium(spx.d[d], float(r["dividends"]), rf / 100, ddm_growth(r))))
+    return Series(out)

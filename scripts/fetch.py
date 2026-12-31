@@ -195,15 +195,31 @@ def upd_factset():
     return f"新增 {added} 期" if added else "没有新一期"
 
 
+DDM_FIELDS = ["year", "dividends", "smoothed_growth", "analyst_growth", "published_ddm"]
+
+
 def upd_dam_m():
     s = S.damodaran_monthly()
     save("erp_damodaran_monthly", s, 4)
 
 
 def upd_dam_y():
-    f, d = S.damodaran_annual()
+    rows = S.damodaran_annual_rows()
+    f, d = S.parse_damodaran_annual(rows)
     save("erp_damodaran_annual", f, 4)
     save("erp_damodaran_annual_ddm", d, 4)
+    try:        # 红线替代模型的输入；读不到时沿用上一次的值，不影响现有红线
+        save_rows("erp_ddm_inputs", S.parse_damodaran_inputs(rows), DDM_FIELDS)
+    except (S.SourceError, ValueError) as e:
+        return f"DDM 输入沿用上一次：{e}"
+
+
+def upd_tum():
+    old, new = load("erp_tum"), S.tum_us()
+    if old and new.last_date < old.last_date:
+        raise S.SourceError("TUM 数据比上一次旧，未采用")
+    guard(old, new, 3.0, "TUM")
+    save("erp_tum", new, 4)
 
 
 def upd_fred_simple(name, sid, days):
@@ -241,6 +257,7 @@ def run():
     r.step("icsa", upd_fred_simple("icsa", "ICSA", 800))
     r.step("ccsa", upd_fred_simple("ccsa", "CCSA", 800))
     r.step("sec", upd_sec)
+    r.step("tum", upd_tum)
     r.done()
     return r.status
 

@@ -222,5 +222,61 @@ class Degrade(unittest.TestCase):
         self.assertGreaterEqual(first, 19990101)              # 1999 年以前灰线必须留空
 
 
+class RedModels(unittest.TestCase):
+    """红线的两个替代模型。"""
+    ROW = {"year": 2025, "dividends": 78.51, "smoothed_growth": .0461, "analyst_growth": .105, "published_ddm": .0169}
+
+    def test_implied_premium_solves_price(self):
+        p, d, rf, g = 6845.5, 78.51, .0418, .105
+        k = model.implied_premium(p, d, rf, g) + rf
+        pv = sum(d * (1 + g) ** t / (1 + k) ** t for t in range(1, 6)) + d * (1 + g) ** 5 * (1 + rf) / ((k - rf) * (1 + k) ** 5)
+        self.assertAlmostEqual(pv, p, places=3)
+        self.assertAlmostEqual(100 * (k - rf), 1.59, places=2)
+        # 增长率等于无风险利率时退化为戈登模型：溢价 = 下一年股息率
+        self.assertAlmostEqual(model.implied_premium(100, 2, .04, .04), .0208, places=6)
+
+    def test_growth_choice(self):
+        self.assertEqual(model.ddm_growth({**self.ROW, "year": 1999}), .0461)
+        self.assertEqual(model.ddm_growth({**self.ROW, "year": 2000}), .105)
+
+    def test_no_look_ahead(self):
+        rows = [{**self.ROW, "year": 2024, "dividends": 70}, self.ROW]
+        spx = Series([("2025-11-28", 6800), ("2025-12-30", 6800), ("2025-12-31", 6800), ("2026-01-30", 6800)])
+        y10 = Series([(d, 4.0) for d in spx.dates])
+        s = model.build_ddm(rows, spx, y10)
+        self.assertEqual(s.dates, ["2025-11-28", "2025-12-31", "2026-01-30"])       # 每月只取最后一个交易日
+        self.assertLess(s.d["2025-11-28"], s.d["2025-12-31"])                       # 11 月只能用 2024 年末的股息
+        self.assertEqual(s.d["2025-12-31"], s.d["2026-01-30"])
+
+    def test_tum(self):
+        head = "country,date,currency,ICOC_RIM,IMRP_RIM\n"
+        rows = "".join(f"US,{2000 + i // 12}-{i % 12 + 1:02d}-15,USD,0.08,0.0323\n" for i in range(295))
+        s = S.parse_tum(head + "DE,2026-11-30,EUR,0.09,0.07\n" + rows)
+        self.assertEqual((len(s), s.last), (295, 3.23))
+        with self.assertRaises(S.SourceError):
+            S.parse_tum("<html></html>")
+
+    def test_inputs_failure_keeps_default_red(self):
+        """替代模型的输入读不到时，默认红线照常更新。"""
+        saved = {}
+        with mock.patch.object(S, "damodaran_annual_rows", return_value=[]), \
+                mock.patch.object(S, "parse_damodaran_annual", return_value=(Series([("2025-12-31", 4.23)]), Series([("2025-12-31", 1.69)]))), \
+                mock.patch.object(S, "parse_damodaran_inputs", side_effect=S.SourceError("x")), \
+                mock.patch.object(fetch, "save", side_effect=lambda n, s, d: saved.update({n: s.last})), \
+                mock.patch.object(fetch, "save_rows", side_effect=AssertionError):
+            note = fetch.upd_dam_y()
+        self.assertEqual(saved["erp_damodaran_annual"], 4.23)
+        self.assertIn("沿用", note)
+
+    def test_page_data(self):
+        """默认仍是 Damodaran；DDM 重算与他公布的年末值吻合；没有数据的时期留空。"""
+        p = update_erp.build(store.load_json("_status", {}))
+        m = {x["key"]: x for x in p["red_models"]}
+        self.assertEqual(p["red_models"][0]["key"], "dam")
+        self.assertEqual(m["dam"]["value"], p["latest"]["red"])
+        self.assertIsNone(m["tum"]["periods"][0][1])
+        self.assertTrue(next(q for q in p["qa"] if q["name"].startswith("DDM"))["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()
