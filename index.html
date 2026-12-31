@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>美股股权风险溢价与估值周期雷达</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="assets/tailwind.css" />
+  <script src="assets/chart.umd.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .card-shadow { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04); }
+    .panel { background: #fff; border: 1px solid #e2e8f0; border-radius: .75rem; box-shadow: 0 1px 3px rgba(15, 23, 42, .06); }
+    #tip { position: absolute; pointer-events: none; display: none; z-index: 10; }
+    #chartBox { touch-action: pan-y; }
+    details > summary { cursor: pointer; list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::before { content: "▸ "; color: #64748b; }
+    details[open] > summary::before { content: "▾ "; }
+    .num { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen p-3 md:p-6">
+  <div class="max-w-7xl mx-auto space-y-5">
+
+    <!-- 顶部状态栏 -->
+    <header class="panel p-4 md:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <span class="bg-slate-900 text-white text-xs font-bold px-2.5 py-1 rounded tracking-wider">EQUITY RISK PREMIUM RADAR</span>
+          <h1 class="text-xl md:text-2xl font-extrabold text-slate-900">美股股权风险溢价与估值周期雷达</h1>
+        </div>
+        <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+          数据基准：<span id="dataDate" class="font-semibold text-slate-700">加载中...</span>
+          <span class="mx-1.5">|</span>最后更新：<span id="updatedAt" class="font-semibold text-slate-700">--</span>
+          <span class="mx-1.5">|</span>框架来源：付鹏《高温蒸煮下的美股定价》
+        </p>
+      </div>
+      <div class="flex items-stretch gap-3 flex-wrap">
+        <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 min-w-[190px]" title="蓝线与灰线历史百分位的平均值">
+          <div class="text-[11px] text-slate-500 font-medium">估值缓冲厚度（蓝灰线百分位均值）</div>
+          <div class="flex items-baseline gap-1.5 mt-0.5">
+            <span id="cushion" class="text-2xl font-black text-slate-700 num">--</span><span class="text-xs text-slate-400">/ 100</span>
+          </div>
+          <div class="w-full bg-slate-200 h-1.5 rounded-full mt-1.5 overflow-hidden"><div id="cushionBar" class="h-full bg-slate-400" style="width:0"></div></div>
+        </div>
+        <div id="stateBox" class="rounded-lg px-4 py-3 border border-slate-200 bg-slate-50 max-w-[320px]">
+          <div class="text-[11px] text-slate-500">系统自动判定</div>
+          <div id="stateText" class="text-sm font-bold text-slate-700 mt-0.5">读取中...</div>
+        </div>
+      </div>
+    </header>
+
+    <div id="banner" class="hidden rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-xs font-medium px-4 py-3 leading-relaxed"></div>
+
+    <!-- 模块一 -->
+    <section class="panel p-4 md:p-5">
+      <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">一、美股 ERP 三线历史走势</h2>
+          <p class="text-xs text-slate-500 mt-0.5">线在高处，安全气囊厚；线贴着零轴，气囊薄。点击下方卡片可以隐藏或显示对应曲线。</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div id="ranges" class="flex gap-1.5"></div>
+          <button id="btnEvents" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">隐藏周期标记</button>
+          <button id="btnDdm" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">对照：DDM 口径</button>
+        </div>
+      </div>
+      <div id="lineCards" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4"></div>
+      <div id="chartBox" class="relative mt-4 h-[340px] md:h-[480px]">
+        <canvas id="erpChart" role="img" aria-label="美股股权风险溢价三线历史走势图"></canvas>
+        <div id="tip" class="bg-white/95 border border-slate-300 rounded-lg px-3 py-2 text-xs card-shadow num"></div>
+      </div>
+      <p id="chartNote" class="text-[11px] text-slate-500 mt-2 leading-relaxed"></p>
+      <details class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
+        <summary class="font-semibold text-slate-700">数据口径，以及与原图的区别</summary>
+        <div class="overflow-x-auto mt-2">
+          <table class="w-full min-w-[640px] text-left">
+            <thead class="text-slate-500"><tr><th class="py-1.5 pr-3 font-medium">曲线</th><th class="py-1.5 pr-3 font-medium">原图</th><th class="py-1.5 pr-3 font-medium">本页</th><th class="py-1.5 font-medium">影响</th></tr></thead>
+            <tbody class="align-top">
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-blue-700 whitespace-nowrap">蓝线</td><td class="py-2 pr-3">LSEG I/B/E/S 前瞻 EPS，日频，1987 年起</td><td class="py-2 pr-3">美联储公布的 I/B/E/S 前瞻市盈率（月度，1989 年起），除以市盈率得到 EPS，再配每日股价；最近几周由 FactSet 周报接续</td><td class="py-2">同源，走势几乎重合。两次月度数据之间，EPS 沿用上一次的值。1987 至 1988 年没有公开数据，留空。</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-500 whitespace-nowrap">灰线</td><td class="py-2 pr-3">10 年期 TIPS，1997 年起</td><td class="py-2 pr-3">2003 年起用财政部官方 10 年期 TIPS；1999 至 2002 年用美联储 TIPS 收益率曲线</td><td class="py-2">1997 至 1998 年没有公开日度数据，留空。两种 TIPS 数据在 2003 年平均相差不到 0.1 个百分点。</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-red-600 whitespace-nowrap">红线</td><td class="py-2 pr-3">Datastream 复合模型（DDM 加隐含增长率），最新 1.62%</td><td class="py-2 pr-3">Damodaran 隐含 ERP：2008 年 9 月起为月度，之前为年末值（虚线）</td><td class="py-2"><strong>模型不同，不能直接比较。</strong>Damodaran 把回购计入现金回报，中枢明显更高。他的 DDM 口径只算股息，与原图红线的两端更接近，可点“对照”查看，但只有年度值。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-2">没有做任何平滑、缩放或对齐原图的调整。</p>
+      </details>
+    </section>
+
+    <!-- 模块二 -->
+    <section class="panel p-4 md:p-5">
+      <h2 class="text-base font-bold text-slate-900">二、Daily Market Insight</h2>
+      <p class="text-xs text-slate-500 mt-0.5">每次更新后由固定规则生成，数字都可以复算。</p>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-4">
+        <div id="insight" class="lg:col-span-2 divide-y divide-slate-100"></div>
+        <div class="space-y-4">
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-4">
+            <h3 class="text-sm font-bold text-slate-800">蓝线变化由谁推动</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">单位：百分点。四项相加等于蓝线变化；去掉通胀补偿就是灰线变化。</p>
+            <div id="drivers" class="mt-3"></div>
+          </div>
+          <div id="pathsBox" class="bg-slate-50 border border-slate-200 rounded-lg p-4"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 模块三 -->
+    <section class="space-y-4">
+      <div class="px-1">
+        <h2 class="text-base font-bold text-slate-900">三、How to Read This Chart</h2>
+        <p class="text-xs text-slate-500 mt-0.5">先看位置，再看方向，最后等触发。</p>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+        <article class="panel p-4 md:p-5">
+          <h3 class="text-sm font-bold text-slate-900">1. 三条线各回答一个问题</h3>
+          <div class="mt-3 space-y-2.5 text-xs leading-relaxed text-slate-600">
+            <div class="border-l-4 border-blue-600 pl-3"><strong class="text-blue-700">蓝线：眼下划不划算？</strong><br/>股票当期盈利回报，比 10 年期国债利息多多少。对利率脉冲最敏感。</div>
+            <div class="border-l-4 border-slate-400 pl-3"><strong class="text-slate-600">灰线：真实的钱贵不贵？</strong><br/>企业盈利会随物价上涨，所以盈利收益率更接近实际回报，应该与 TIPS 实际利率比较。灰线减蓝线，正好是市场的通胀补偿。</div>
+            <div class="border-l-4 border-red-500 pl-3"><strong class="text-red-600">红线：把未来增长算进去，还剩多少补偿？</strong><br/>用股价、现金回报和增长预期反推。它也很低时，说明好消息大多已经在价格里。</div>
+          </div>
+          <table class="w-full mt-4 text-xs text-slate-600">
+            <thead class="text-slate-500 text-left"><tr><th class="py-1.5 pr-3 font-medium">少看一条</th><th class="py-1.5 font-medium">会错过什么</th></tr></thead>
+            <tbody>
+              <tr class="border-t border-slate-100"><td class="py-1.5 pr-3 whitespace-nowrap">没有蓝线</td><td class="py-1.5">名义利率急升的冲击。</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-1.5 pr-3 whitespace-nowrap">没有灰线</td><td class="py-1.5">名义利率不动、通胀回落时，实际利率在悄悄收紧。</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-1.5 pr-3 whitespace-nowrap">没有红线</td><td class="py-1.5">“增长够快，贵一点没关系”这句话有没有被算进价格。</td></tr>
+            </tbody>
+          </table>
+        </article>
+
+        <article class="panel p-4 md:p-5">
+          <h3 class="text-sm font-bold text-slate-900">2. 位置决定赔率，不决定时间</h3>
+          <p class="text-xs text-slate-600 mt-2 leading-relaxed">ERP 量的是干柴堆了多高，不是几点着火。</p>
+          <div id="ladder" class="mt-3 space-y-2"></div>
+          <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-relaxed">
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3"><strong class="text-slate-800">低 ERP 为什么不会马上跌？</strong><p class="mt-1 text-slate-600">低，说明容错率低。只要盈利还在涨、没有触发因素，股价可以继续涨几年，1995 至 1999 年就是这样。</p></div>
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3"><strong class="text-slate-800">高 ERP 为什么不等于见底？</strong><p class="mt-1 text-slate-600">分母的股价已经跌了，分子的盈利预期往往还没下修完。2008 年 11 月蓝线已近 8%，指数到次年 3 月才见底。</p></div>
+          </div>
+        </article>
+
+        <article class="panel p-4 md:p-5">
+          <h3 class="text-sm font-bold text-slate-900">3. 方向与背离：看谁先动</h3>
+          <div class="overflow-x-auto mt-2">
+            <table class="w-full min-w-[460px] text-xs text-slate-600 leading-relaxed">
+              <thead class="text-slate-500 text-left"><tr><th class="py-1.5 pr-3 font-medium">你看到的</th><th class="py-1.5 font-medium">可能在发生什么</th></tr></thead>
+              <tbody class="align-top">
+                <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">三线同时下降</td><td class="py-2">股价涨得比盈利快，或实际利率上升。前者是预支未来，后者是钱变贵。</td></tr>
+                <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">三线同时上升</td><td class="py-2">先问原因：盈利上修最好，利率良性回落次之，股价大跌最痛。</td></tr>
+                <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">灰线降、蓝线平</td><td class="py-2">通胀补偿下降，名义利率没跟着降，实际利率被动上升。等于没有宣布的加息。</td></tr>
+                <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">蓝线降、灰线平</td><td class="py-2">名义利率因通胀补偿上升。能转嫁成本的企业影响小，不能转嫁的先伤利润率。</td></tr>
+                <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">红线与蓝灰背离</td><td class="py-2">分歧在增长预期或现金回报。红线更新慢，单月背离先不下结论。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 leading-relaxed">
+            <strong class="text-slate-800">一个数字例子：</strong>盈利收益率 5.0%，10 年期美债 4.5%。通胀补偿从 2.5% 降到 1.5%，美联储不动。蓝线仍是 0.5%，看上去什么都没发生；实际利率却从 2% 升到 3%，灰线从 3% 掉到 2%。
+          </div>
+          <p class="text-xs text-slate-600 mt-3 leading-relaxed"><strong class="text-slate-800">通胀回落是不是好事？</strong>要看利率有没有一起降。一起降，企业融资变便宜；不降，涨价的好处没了，利息账单还在。</p>
+        </article>
+
+        <article class="panel p-4 md:p-5">
+          <h3 class="text-sm font-bold text-slate-900">4. 股市方向：引力与引擎的拔河</h3>
+          <div class="grid grid-cols-2 gap-3 mt-3 text-xs leading-relaxed">
+            <div class="rounded-lg border border-slate-300 bg-slate-50 p-3"><div class="font-bold text-slate-800">地心引力</div><p class="text-slate-600 mt-1">资金成本与折现率。利率越高、停留越久，拉力越大。</p></div>
+            <div class="rounded-lg border border-emerald-300 bg-emerald-50 p-3"><div class="font-bold text-emerald-800">增长引擎</div><p class="text-slate-600 mt-1">盈利增长、自由现金流、资本回报率。</p></div>
+          </div>
+          <p class="text-xs text-slate-600 mt-3 leading-relaxed"><strong class="text-slate-800">1995 至 1999 年：</strong>蓝线多在零轴附近或以下，标普 500 含息仍连涨五年。原因是盈利和生产率在涨，热情又把估值推得更高。引擎够强时，引力暂时输；2000 年引擎失速，低缓冲就让跌幅变大。</p>
+          <p class="text-xs text-slate-600 mt-2.5 leading-relaxed"><strong class="text-slate-800">同样是实际利率上升，有两个世界：</strong></p>
+          <ul class="text-xs text-slate-600 mt-1.5 space-y-1.5 leading-relaxed">
+            <li class="border-l-4 border-emerald-500 pl-3"><strong>生产率带来的。</strong>成本下降、真实盈利加快，高利率可以被抵消。灰线会低，股市未必跌。</li>
+            <li class="border-l-4 border-rose-500 pl-3"><strong>政策硬扛带来的。</strong>需求在降温，钱却更贵，盈利与估值同时受压。</li>
+          </ul>
+          <p class="text-xs text-slate-600 mt-2.5 leading-relaxed">蓝线和灰线都不含长期增长，所以图上分不出这两个世界。要到盈利预期和自由现金流里去找答案。</p>
+        </article>
+
+        <article class="panel p-4 md:p-5">
+          <h3 class="text-sm font-bold text-slate-900">5. ERP 太低之后，靠什么恢复？</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3 text-xs leading-relaxed">
+            <div class="rounded-lg border border-emerald-300 p-3"><div class="font-bold text-emerald-800">涨盈利</div><p class="text-slate-600 mt-1">最好，也最难。经济不衰退，盈利还要跑赢股价。样本：1994 至 1995 年。</p></div>
+            <div class="rounded-lg border border-amber-300 p-3"><div class="font-bold text-amber-800">利率下行</div><p class="text-slate-600 mt-1">看原因。通胀回落是解药（1995、2019 年）；失业上升是毒药（2001、2008 年）。</p></div>
+            <div class="rounded-lg border border-rose-300 p-3"><div class="font-bold text-rose-800">股价下跌</div><p class="text-slate-600 mt-1">最快、最常见。样本：1987、2000、2018、2022 年。</p></div>
+          </div>
+          <div id="livePaths" class="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 leading-relaxed"></div>
+          <p class="text-xs text-slate-600 mt-3 leading-relaxed"><strong class="text-slate-800">完整估值里还有两个开关：</strong></p>
+          <ul class="text-xs text-slate-600 mt-1.5 space-y-1.5 leading-relaxed">
+            <li class="border-l-4 border-slate-300 pl-3"><strong>现金分配。</strong>利润中能以股息和回购回到股东手里的比例。资本开支猛增时，这个比例会下降，账面盈利的含金量也跟着降。</li>
+            <li class="border-l-4 border-slate-300 pl-3"><strong>长期增长与再投资效率。</strong>增长只有在新增投资的回报高于资本成本时才增加价值。回报低于成本，长得越快，价值损失越多。</li>
+          </ul>
+        </article>
+
+        <article class="panel p-4 md:p-5">
+          <h3 class="text-sm font-bold text-slate-900">6. 怎样用它找机会</h3>
+          <ol class="text-xs text-slate-600 mt-2 space-y-1.5 leading-relaxed list-decimal pl-4">
+            <li><strong class="text-slate-800">机会成本。</strong>巴菲特把利率比作资产价格的地心引力。先问这家公司的现金流回报，比 10 年期美债高多少。没有公开资料显示他会盯着这类 ERP 曲线。</li>
+            <li><strong class="text-slate-800">内在价值。</strong>ERP 说的是整片海的风浪，不说明某条船值多少钱。个股仍要看自己的现金流、再投资回报和负债。</li>
+            <li><strong class="text-slate-800">安全边际。</strong>大盘缓冲薄，买入折扣就要求大一些；大盘缓冲厚，好公司常被一起错杀，这时清单要事先准备好。</li>
+          </ol>
+          <div class="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 leading-relaxed">
+            <strong class="text-slate-800">对个股的参考：</strong>用公司自己的自由现金流收益率减去 10 年期美债，就是它的简版 ERP。高市盈率的稳健股同样怕高利率：50 倍市盈率只有 2% 的盈利收益率。标普 500 按市值加权，这张图会偏向最大的几家公司。
+          </div>
+        </article>
+      </div>
+
+      <article class="panel p-4 md:p-5">
+        <h3 class="text-sm font-bold text-slate-900">历史案例：不同 ERP 环境之后发生了什么</h3>
+        <p class="text-[11px] text-slate-500 mt-0.5">读数由本页数据计算。之后涨跌为标普 500 价格变动，不含股息；从单一日期起算，只作参考，不是规律。</p>
+        <div class="overflow-x-auto mt-2">
+          <table class="w-full min-w-[760px] text-xs text-slate-600 leading-relaxed num">
+            <thead class="text-slate-500 text-left"><tr>
+              <th class="py-1.5 pr-3 font-medium">时期</th><th class="py-1.5 pr-3 font-medium">取值日</th><th class="py-1.5 pr-3 font-medium text-right">蓝线</th><th class="py-1.5 pr-3 font-medium text-right">灰线</th><th class="py-1.5 pr-3 font-medium text-right">一年后</th><th class="py-1.5 pr-4 font-medium text-right">三年后</th><th class="py-1.5 font-medium">这次教会我们什么</th></tr></thead>
+            <tbody id="cases" class="align-top"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- 模块四 -->
+    <section class="space-y-4">
+      <div class="px-1">
+        <h2 class="text-base font-bold text-slate-900">四、付鹏的宏观分析框架与 2027 年推演</h2>
+        <p class="text-xs text-slate-500 mt-0.5">以下是原报告的研究假设，不是确定性预测。带底色的数字是当前读数。</p>
+      </div>
+      <div class="panel p-4 md:p-5">
+        <h3 class="text-sm font-bold text-slate-900">“高温蒸煮”传导链</h3>
+        <div id="flow" class="mt-3 text-xs leading-relaxed"></div>
+      </div>
+
+      <div class="panel p-4 md:p-5">
+        <h3 class="text-sm font-bold text-slate-900">2027 年三阶段情景与对照条件</h3>
+        <p class="text-[11px] text-slate-500 mt-0.5">情景来自原报告；条件与阈值由本页设定，用来核对事实是否朝那个方向走。</p>
+        <div id="stages" class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-3"></div>
+        <p class="text-xs text-slate-600 mt-3 leading-relaxed"><strong class="text-slate-800">报告自己列出的前提：</strong>Q3 的下跌要停在“浅衰退”，不能演变成信用危机；真正逼政策转向的是金融条件急剧收紧和失业金人数跳升，而不是温和放缓；债市通常比美联储早约一个季度行动。</p>
+      </div>
+
+      <div>
+        <h3 class="text-sm font-bold text-slate-900 px-1">四项核心验证指标</h3>
+        <div id="indicators" class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2"></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="panel p-4 md:p-5 border-rose-200"><h3 class="text-sm font-bold text-rose-800">支持该推演的证据</h3><ul id="evSup" class="mt-2 space-y-2 text-xs text-slate-600 leading-relaxed"></ul></div>
+        <div class="panel p-4 md:p-5 border-emerald-200"><h3 class="text-sm font-bold text-emerald-800">反面证据</h3><ul id="evCon" class="mt-2 space-y-2 text-xs text-slate-600 leading-relaxed"></ul></div>
+      </div>
+    </section>
+
+    <!-- 数据来源 -->
+    <section class="panel p-4 md:p-5">
+      <details>
+        <summary class="text-sm font-bold text-slate-900">数据来源、观测日期与自检结果<span id="srcSummary" class="ml-2 text-xs font-medium text-slate-500"></span></summary>
+        <div class="overflow-x-auto mt-3">
+          <table class="w-full min-w-[760px] text-xs text-slate-600 leading-relaxed">
+            <thead class="text-slate-500 text-left"><tr><th class="py-1.5 pr-3 font-medium">来源</th><th class="py-1.5 pr-3 font-medium">用途</th><th class="py-1.5 pr-3 font-medium">频率</th><th class="py-1.5 pr-3 font-medium">最新观测日</th><th class="py-1.5 pr-3 font-medium">上次成功获取</th><th class="py-1.5 font-medium">状态</th></tr></thead>
+            <tbody id="sources" class="align-top num"></tbody>
+          </table>
+        </div>
+        <h4 class="text-xs font-bold text-slate-800 mt-4">自检</h4>
+        <ul id="qa" class="mt-1.5 text-xs text-slate-600 space-y-1 num"></ul>
+      </details>
+    </section>
+
+    <footer class="text-center text-xs text-slate-400 py-2 leading-relaxed">
+      美股股权风险溢价与估值周期雷达 · 与宏观雷达、期权雷达配套使用 · 仅供个人研究参考，不构成投资建议
+    </footer>
+  </div>
+  <script src="assets/app.js"></script>
+</body>
+</html>
