@@ -69,32 +69,67 @@ def upd_spx():
     return src
 
 
-def upd_yield(name, fred_id, kind, col):
-    def f():
-        old = load(name)
-        full = len(old) < (9000 if kind == "nominal" else 5500)
-        parts, errs = [], []
+_h15 = {}
+
+
+def _official(tenor):
+    if not _h15:
+        _h15.update(S.h15())
+    return _h15[tenor]
+
+
+def _nominal(name, tenor, col, start):
+    """历史与日常都用美联储 H.15；财政部当日公布，补上 H.15 尚未收录的最新一天。"""
+    old, parts, errs = load(name), [], []
+    for label, fn in (("美联储 H.15", lambda: _official(tenor).since(start)),
+                      ("财政部", lambda: S.treasury("nominal", date.today().year, col))):
         try:
-            parts.append(S.fred(fred_id, START if full else (date.fromisoformat(old.last_date) - timedelta(days=30)).isoformat()))
+            parts.append((label, fn()))
         except S.SourceError as e:
             errs.append(str(e))
+    if not parts:
+        raise S.SourceError("；".join(errs))
+    if len(parts) == 2:     # 两个官方来源互相核对
+        a, b = parts[0][1], parts[1][1]
+        bad = [d for d in b.dates if d in a.d and abs(a.d[d] - b.d[d]) > 0.02]
+        if bad:
+            raise S.SourceError(f"H.15 与财政部在 {bad[-1]} 不一致")
+    new = Series()
+    for _, p in parts:
+        new = new.merged(p)
+    guard(old, new, 1.0, name)
+    save(name, Series((d, v) for d, v in old.merged(new).items() if d >= start), 2)
+    return "、".join(l for l, _ in parts) + ("，互相核对一致" if len(parts) == 2 else "")
+
+
+def upd_y10():
+    return _nominal("y10", "10Y", "10 Yr", START)
+
+
+def upd_y2():
+    return _nominal("y2", "2Y", "2 Yr", (date.today() - timedelta(days=500)).isoformat())
+
+
+def upd_tips():
+    """财政部按年提供 10 年期 TIPS；历史不完整时逐年下载，平时只取当年。"""
+    old, y = load("tips10"), date.today().year
+    full = len(old) < 5500
+    new = Series()
+    for k in range(2003 if full else y, y + 1):
         try:
-            y = date.today().year
-            t = S.treasury(kind, y, col)
-            if len(t) < 5:
-                t = S.treasury(kind, y - 1, col).merged(t)
-            parts.append(t)
-        except S.SourceError as e:
-            errs.append(str(e))
-        if not parts:
-            raise S.SourceError("；".join(errs))
-        new = Series()
-        for p in parts:
-            new = new.merged(p)
-        guard(old, new, 1.0, name)
-        save(name, old.merged(new), 2)
-        return "FRED 与财政部" if len(parts) == 2 else "单一来源（" + "；".join(errs) + "）"
-    return f
+            t = S.treasury("real", k, "10 YR")
+        except S.SourceError:
+            if k == y and date.today().timetuple().tm_yday <= 7:
+                continue        # 新年头几天，当年文件可能还是空的
+            raise
+        if k < y and len(t) < 240:
+            raise S.SourceError(f"财政部 {k} 年 TIPS 数据不完整（{len(t)} 天）")
+        new = new.merged(t)
+    if len(new) < 5:        # 年初头几天，顺带核对上一年年末
+        new = S.treasury("real", y - 1, "10 YR").merged(new)
+    guard(old, new, 1.0, "tips10")
+    save("tips10", old.merged(new), 2)
+    return "财政部，2003 年起逐日" if full else "财政部"
 
 
 def upd_gsw():
@@ -191,8 +226,8 @@ def upd_sec():
 def run():
     r = Run()
     r.step("spx", upd_spx)
-    r.step("y10", upd_yield("y10", "DGS10", "nominal", "10 Yr"))
-    r.step("tips", upd_yield("tips10", "DFII10", "real", "10 YR"))
+    r.step("y10", upd_y10)
+    r.step("tips", upd_tips)
     r.step("y2", upd_y2)
     r.step("gsw", upd_gsw)
     r.step("fsr", upd_fsr)
@@ -207,12 +242,3 @@ def run():
     r.done()
     return r.status
 
-
-def upd_y2():
-    start = (date.today() - timedelta(days=500)).isoformat()
-    new = S.fred("DGS2", start)
-    try:
-        new = new.merged(S.treasury("nominal", date.today().year, "2 Yr"))
-    except S.SourceError:
-        pass
-    save("y2", Series((k, v) for k, v in load("y2").merged(new).items() if k >= start), 2)

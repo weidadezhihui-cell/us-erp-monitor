@@ -36,7 +36,8 @@ def get(url, headers=UA, timeout=40, tries=2, ok404=False):
             if i + 1 < tries:
                 time.sleep(3)
     host = url.split("/")[2]      # 错误信息只写主机名，避免把密钥写进日志
-    raise SourceError(f"{host}: {type(err).__name__}")
+    code = getattr(getattr(err, "response", None), "status_code", "")
+    raise SourceError(f"{host}: {type(err).__name__} {code}".strip())
 
 
 # ---------- FRED 与美国财政部 ----------
@@ -53,19 +54,49 @@ def parse_fred_csv(text) -> Series:
     return Series(out)
 
 
+_fred_web_down = False
+
+
 def fred(series_id, start=None) -> Series:
-    """先用免密钥的 CSV；失败且设置了 FRED_API_KEY 时改用官方 API。"""
-    q = f"&cosd={start}" if start else ""
-    try:
-        return parse_fred_csv(get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}{q}").text)
-    except SourceError:
-        key = os.environ.get("FRED_API_KEY", "").strip()
-        if not key:
-            raise
+    """设置了 FRED_API_KEY 时用官方 API；否则试网页 CSV。
+
+    网页 CSV 在 GitHub Actions 上经常超时，所以只试一次、12 秒为限，失败后本次运行不再重试。
+    """
+    global _fred_web_down
+    key = os.environ.get("FRED_API_KEY", "").strip()
+    if key:
         u = (f"https://api.stlouisfed.org/fred/series/observations?series_id={series_id}"
              f"&api_key={key}&file_type=json" + (f"&observation_start={start}" if start else ""))
-        obs = get(u).json()["observations"]
-        return Series((o["date"], float(o["value"])) for o in obs if o["value"] not in ("", "."))
+        return Series((o["date"], float(o["value"])) for o in get(u).json()["observations"] if o["value"] not in ("", "."))
+    if _fred_web_down:
+        raise SourceError("FRED 网页下载不可用，需要设置 FRED_API_KEY")
+    q = f"&cosd={start}" if start else ""
+    try:
+        return parse_fred_csv(get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}{q}", timeout=12, tries=1).text)
+    except SourceError:
+        _fred_web_down = True
+        raise SourceError("FRED 网页下载不可用，需要设置 FRED_API_KEY")
+
+
+H15 = ("https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=bf17364827e38702b42a58cf8eaa3f78"
+       "&lastobs=&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package")
+
+
+def parse_h15(text) -> dict:
+    """美联储 H.15 固定期限国债收益率（FRED DGS 系列的原始来源）。返回 {'2Y':…, '10Y':…}。"""
+    rows = list(csv.reader(io.StringIO(text)))
+    h = next((i for i, r in enumerate(rows) if r and r[0] == "Time Period"), None)
+    if h is None:
+        raise SourceError("H.15 文件没有表头")
+    out = {}
+    for name, code in (("2Y", "RIFLGFCY02_N.B"), ("10Y", "RIFLGFCY10_N.B")):
+        c = rows[h].index(code)
+        out[name] = Series((r[0], float(r[c])) for r in rows[h + 1:] if len(r) > c and r[c] not in ("", "ND"))
+    return out
+
+
+def h15() -> dict:
+    return parse_h15(get(H15, timeout=90).text)
 
 
 def parse_treasury_csv(text, column) -> Series:

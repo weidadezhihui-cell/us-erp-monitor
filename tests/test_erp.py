@@ -33,6 +33,12 @@ class Parsers(unittest.TestCase):
         with self.assertRaises(S.SourceError):
             S.parse_treasury_csv("oops", "10 Yr")
 
+    def test_h15(self):
+        t = ('"Series Description","a","b"\n"Time Period","RIFLGFCY02_N.B","RIFLGFCY10_N.B"\n'
+             '1962-01-02,,4.06\n2026-12-25,ND,ND\n2026-12-29,4.85,5.07\n')
+        o = S.parse_h15(t)
+        self.assertEqual((o["2Y"].d, o["10Y"].d), ({"2026-12-29": 4.85}, {"1962-01-02": 4.06, "2026-12-29": 5.07}))
+
     def test_gsw(self):
         t = '"Note: ..."\nSeries,Compounding\n\nDate,BETA0,TIPSPY10,TIPSY10\n1999-01-04,1,3.80,3.77\n1999-01-05,1,NA,NA\n'
         self.assertEqual(S.parse_gsw_tips(t).d, {"1999-01-04": 3.80})
@@ -163,6 +169,7 @@ class Degrade(unittest.TestCase):
 
     def test_all_sources_down(self):
         before = self.files()
+        fetch._h15.clear()
         boom = mock.Mock(side_effect=S.SourceError("example.com: ConnectionError"))
         with mock.patch.object(S, "get", boom), mock.patch.object(S, "spx_yahoo", boom):
             st = fetch.run()
@@ -178,10 +185,20 @@ class Degrade(unittest.TestCase):
 
     def test_reject_jump(self):
         old = store.load("y10")
-        with mock.patch.object(S, "fred", return_value=Series([(old.last_date, 9.9)])), \
+        with mock.patch.object(S, "h15", return_value={"10Y": Series([(old.last_date, 9.9)]), "2Y": Series()}), \
                 mock.patch.object(S, "treasury", side_effect=S.SourceError("x")):
             with self.assertRaises(S.SourceError):
-                fetch.upd_yield("y10", "DGS10", "nominal", "10 Yr")()
+                fetch._h15.clear()
+                fetch.upd_y10()
+        self.assertEqual(store.load("y10").d, old.d)
+
+    def test_official_sources_disagree(self):
+        old = store.load("y10")
+        fetch._h15.clear()
+        with mock.patch.object(S, "h15", return_value={"10Y": Series([(old.last_date, 5.00)]), "2Y": Series()}), \
+                mock.patch.object(S, "treasury", return_value=Series([(old.last_date, 5.06)])):
+            with self.assertRaises(S.SourceError):
+                fetch.upd_y10()
         self.assertEqual(store.load("y10").d, old.d)
 
     def test_payload_is_strict_json(self):
