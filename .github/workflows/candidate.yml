@@ -1,0 +1,22 @@
+name: Candidate red line check
+
+# 只在测试分支推送时运行；不写回任何数据，不影响 main 的每日更新
+on:
+  push:
+    branches: ['candidate/**']
+
+permissions:
+  contents: read
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt openpyxl xlrd
+      - name: FactSet history
+        run: python candidate/factset_history.py 2013 2026
