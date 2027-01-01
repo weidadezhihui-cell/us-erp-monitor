@@ -4,7 +4,7 @@
 
 **版本：V1.1.0（2027-01-01）。** 默认红线改为按 ASR 2014 年公开方法独立重建的九模型中位数；TUM、Damodaran、DDM 为参考模型。蓝线、灰线与更新时间不变。
 
-可回退版本：V1.0.0，分支 `release/v1.0.0`（提交 `8968344`）。回退方法：`git checkout main && git checkout release/v1.0.0 -- index.html assets scripts tests docs README.md`，提交并推送，再手动运行一次更新。
+可回退版本：V1.0.0，分支 `release/v1.0.0`（提交 `8968344`）。回退方法：在 `main` 上删除 `tests/test_redline.py`，执行 `git checkout release/v1.0.0 -- index.html assets scripts tests docs README.md`，提交推送，再手动运行一次更新（已演练）。
 
 框架来自付鹏《高温蒸煮下的美股定价》（见知见识，2026 年 12 月）。本仓库不包含原报告与原图。
 
