@@ -11,7 +11,7 @@ permissions:
 jobs:
   history:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,4 +19,4 @@ jobs:
           python-version: '3.11'
       - run: pip install -r requirements.txt openpyxl xlrd
       - name: FactSet history
-        run: python candidate/factset_history.py 2013 2026
+        run: python candidate/factset_history.py 2023-12:2026-09 2022-12:2022-12 2022-11:2022-11 2022-08:2022-08 2022-03:2022-03 2023-04:2023-04 2023-07:2023-08 2014-01:2020-04
