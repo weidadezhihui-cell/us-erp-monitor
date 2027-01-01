@@ -3,8 +3,8 @@
 
 蓝线 = 12 个月前瞻 EPS ÷ 标普 500 − 10 年期美债收益率
 灰线 = 12 个月前瞻 EPS ÷ 标普 500 − 10 年期 TIPS 实际收益率
-红线 = Damodaran 隐含 ERP（另行读取，不在这里计算）
-红线替代模型之一 = 只算股息的两阶段 DDM（用 Damodaran 的公式与输入，每月重算）
+默认红线见 redline.py；参考模型 TUM 与 Damodaran 直接读取
+参考模型 DDM = 只算股息的两阶段 DDM（用 Damodaran 的公式与输入，每月重算）
 """
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ def timing_check(fed_pe: list, spx: Series, months=None) -> dict | None:
     return out
 
 
-# ---------- 红线替代模型：只算股息的两阶段 DDM ----------
+# ---------- 红线参考模型：只算股息的两阶段 DDM ----------
 def implied_premium(price, cash, rf, g, years=5) -> float:
     """Damodaran 的两阶段模型：前 5 年按 g 增长，之后按无风险利率永续增长。返回小数形式的风险溢价。"""
     lo, hi = rf + 1e-6, rf + 0.4

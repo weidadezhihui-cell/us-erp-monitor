@@ -7,7 +7,7 @@
 Point-in-Time 规则：每个月末只使用当时已经公布的数据。
   过去盈利、股息  最近一个已结束满 3 个月的季度
   CPI            上一个月（每月中旬公布）
-  增长预测       2021-12 以前为 I/B/E/S 长期增长率；之后为当时最近一期 FactSet 报告的年度盈利增长预测
+  增长预测       2021-12 以前为 I/B/E/S 长期增长率；之后为当时 FactSet 已公布的最远年度盈利增长预测
 """
 from __future__ import annotations
 
@@ -21,7 +21,8 @@ ROE = 0.15          # 替代输入：ASR 用 Worldscope 的实际 ROE
 SPREAD = 0.03       # 原文：ROE − 股权成本 = 3%
 TREND_START = "1973-01"
 DIV_START = "2003-04"   # I/B/E/S 在此以前没有股息预测，第九个模型缺失
-GROWTH_GAP = 45     # 增长预测最多沿用 45 天
+GROWTH_GAP = 45     # FactSet 报告最多沿用 45 天
+TARGET_GAP = 130    # 下一年度的预测最多沿用 130 天
 IBES_END = "2021-12"
 NAMES = {"gordon": "Gordon 增长", "damodaran": "Damodaran 股息率", "modified": "修正 Damodaran", "fed": "美联储模型",
          "trend": "长期趋势盈利", "trend10": "10 年趋势盈利", "residual": "剩余收益", "dcf1": "一阶段 DCF", "dcf3": "三阶段 DCF"}
@@ -247,12 +248,22 @@ def report_day(url):
 
 
 def growth_rows():
-    """每期报告里最远一个年度的盈利增长预测，按公布日排列。"""
-    out = [(r["date"], float(r["growth"])) for r in load_rows("factset_growth_history")]
-    for r in load_rows("factset_forward_pe"):
-        g = r["next_cy_growth"] or r["cy_growth"]
+    """FactSet 已公布的最远一个年度的盈利增长预测，按公布日排列：[(公布日, %)]。
+
+    通常 6 月至 9 月才开始公布下一年，此前最远的就是当年。已经出现过下一年之后，即使某一期只提到当年，
+    也继续用下一年最近一次的数值，避免目标年度来回切换；超过 130 天没有更新则改用当期公布的年度。
+    """
+    rep = {}
+    for r in load_rows("factset_growth_history") + load_rows("factset_forward_pe"):
+        g = {int(r["cy"]) + k: float(r[c]) for k, c in ((0, "cy_growth"), (1, "next_cy_growth")) if r[c]}
         if g:
-            out.append((report_day(r["url"]), float(g)))
+            rep[r.get("date") or report_day(r["url"])] = g
+    out, best = [], None
+    for d, g in sorted(rep.items()):
+        y = max(g)
+        if best is None or y >= best[0] or (date.fromisoformat(d) - date.fromisoformat(best[2])).days > TARGET_GAP:
+            best = (y, g[y], d)
+        out.append((d, best[1]))
     return out
 
 
