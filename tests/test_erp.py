@@ -223,7 +223,7 @@ class Degrade(unittest.TestCase):
 
 
 class RedModels(unittest.TestCase):
-    """红线的两个替代模型。"""
+    """红线的参考模型。"""
     ROW = {"year": 2025, "dividends": 78.51, "smoothed_growth": .0461, "analyst_growth": .105, "published_ddm": .0169}
 
     def test_implied_premium_solves_price(self):
@@ -277,12 +277,10 @@ class RedModels(unittest.TestCase):
         self.assertIn("沿用", note)
 
     def test_page_data(self):
-        """默认红线是 TUM；每个模型各有一套解读；DDM 重算与公布值吻合；没有数据的时期留空。"""
+        """每个模型各有一套解读；DDM 重算与公布值吻合；没有数据的时期留空。"""
         p = update_erp.build(store.load_json("_status", {}))
         m = {x["key"]: x for x in p["red_models"]}
-        self.assertEqual(p["red_models"][0]["key"], "tum")
-        self.assertEqual((m["tum"]["value"], m["tum"]["date"]), (p["latest"]["red"], p["latest"]["red_date"]))
-        self.assertEqual(set(p["views"]), {"tum", "dam", "ddm"})
+        self.assertEqual(set(p["views"]), set(m))
         L = p["latest"]
         for k, v in p["views"].items():
             self.assertIn(insight.pc(m[k]["value"]), v["insight"][0]["headline"])

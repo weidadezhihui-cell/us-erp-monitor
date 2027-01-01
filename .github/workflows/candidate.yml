@@ -9,14 +9,21 @@ permissions:
   contents: read
 
 jobs:
-  history:
+  dry-run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -r requirements.txt openpyxl xlrd
-      - name: FactSet history
-        run: python candidate/factset_history.py 2023-12:2026-09 2022-12:2022-12 2022-11:2022-11 2022-08:2022-08 2022-03:2022-03 2023-04:2023-04 2023-07:2023-08 2014-01:2020-04
+      - run: pip install -r requirements.txt
+      - name: Full update (nothing is written back)
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+        run: python scripts/update_erp.py
+      - name: What changed
+        run: git --no-pager diff --stat; git --no-pager diff data/raw/shiller.csv data/raw/cpi_u.csv data/raw/factset_forward_pe.csv | head -60; grep -A6 -E '"(shiller|cpi|factset)"' data/raw/_status.json
+      - name: Unit tests on refreshed data
+        run: python -m unittest discover -s tests

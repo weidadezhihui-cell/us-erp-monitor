@@ -1,6 +1,6 @@
 "use strict";
 (function () {
-  const C = { blue: "#1a34e8", gray: "#8c8c8c", red: "#e0281e", dam: "#9f1239", tum: "#0d9488", ddm: "#d97706", axis: "#1a34e8" };
+  const C = { blue: "#1a34e8", gray: "#8c8c8c", red: "#e0281e", asr: "#7c3aed", dam: "#9f1239", tum: "#0d9488", ddm: "#d97706", axis: "#1a34e8" };
   const DAY = 864e5;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -23,10 +23,10 @@
   ];
   const RANGES = [["1Y", 1], ["5Y", 5], ["10Y", 10], ["20Y", 20], ["ALL", 0]];
 
-  const S = { range: "ALL", events: true, redKey: "tum", redAll: false, hide: {}, hover: null };
+  const S = { range: "ALL", events: true, redKey: "asr", redAll: false, hide: {}, hover: null };
   let D, P, chart;
 
-  fetch("data/erp_data.json?t=" + Math.floor(Date.now() / 6e5) + "&v=3")
+  fetch("data/erp_data.json?t=" + Math.floor(Date.now() / 6e5) + "&v=4")
     .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then((d) => { D = d; render(); })
     .catch((e) => {
@@ -50,6 +50,8 @@
     const msg = [], stale = D.sources.filter((x) => x.status === "stale");
     if ((Date.now() - up) / DAY > 5) msg.push("本页已超过五天没有更新，下面显示的是最后一次有效数据。");
     if (stale.length) msg.push("以下来源已过期，沿用上次有效数据：" + stale.map((x) => `${x.name}（${x.as_of}）`).join("、") + "。");
+    if (D.red_models[0].key !== "asr") msg.push("默认红线（ASR 方法重建）暂时没有数据，改为显示参考模型 " + D.red_models[0].name + "。");
+    else if (!D.red_info.ok) msg.push(`红线没有更新：${D.red_info.error}。现在显示的是 ${D.red_info.date} 的值。`);
     if (msg.length) showBanner(msg.join(""));
   }
 
@@ -75,7 +77,7 @@
     const blue = [], gray = [];
     x.forEach((t, i) => { blue.push({ x: t, y: s.blue[i] }); if (s.gray[i] != null) gray.push({ x: t, y: s.gray[i] }); });
     const red = pts(s.red_m), redY = pts(s.red_y);
-    P = { blue, gray, reds: { dam: red, tum: pts(s.red_tum), ddm: pts(s.red_ddm) }, damY: redY, last: x[x.length - 1] };
+    P = { blue, gray, reds: { asr: pts(s.red_asr || []), dam: red, tum: pts(s.red_tum), ddm: pts(s.red_ddm) }, damY: redY, last: x[x.length - 1] };
     pickRed(S.redKey);
   }
 
@@ -248,9 +250,15 @@
 
   function note() {
     const m = D.meta;
-    $("chartNote").textContent = `蓝线自 ${m.blue_start.slice(0, 4)} 年起；灰线自 ${m.gray_start.slice(0, 4)} 年起，更早没有公开 TIPS 日度数据，留空。${{ dam: "红线虚线段为年末值，实线段为月度值", tum: "红线为月度值，自 2002 年起，更早没有数据，留空", ddm: "红线每月一个值，股息与增长率用最近一个年末值" }[S.redKey]}，不逐日更新。` +
-      (S.redAll ? `虚线为其他模型：${D.red_models.filter((m) => m.key !== S.redKey).map((m) => `${{ dam: "深红", tum: "青色", ddm: "橙色" }[m.key]}是 ${m.name}`).join("，")}。` : "") +
+    $("chartNote").textContent = `蓝线自 ${m.blue_start.slice(0, 4)} 年起；灰线自 ${m.gray_start.slice(0, 4)} 年起，更早没有公开 TIPS 日度数据，留空。${{ asr: "红线为月末值，自 1988 年起", dam: "红线虚线段为年末值，实线段为月度值", tum: "红线为月度值，自 2002 年起，更早没有数据，留空", ddm: "红线每月一个值，股息与增长率用最近一个年末值" }[S.redKey]}，不逐日更新。` + (S.redKey === "asr" ? redNote() : "") +
+      (S.redAll ? `虚线为其他模型：${D.red_models.filter((m) => m.key !== S.redKey).map((m) => `${{ asr: "紫色", dam: "深红", tum: "青色", ddm: "橙色" }[m.key]}是 ${m.name}`).join("，")}。` : "") +
       (m.daily_from > "1995-01-01" ? `目前 ${m.daily_from} 之后为逐日数据，之前每月一个观测点；首次自动更新后，历史段会补成逐日。` : "");
+  }
+
+  // 默认红线当月用了哪些输入
+  function redNote() {
+    const r = D.red_info;
+    return r.mid ? `${r.date.slice(0, 7)} 的中位数来自“${r.mid}”；盈利用到 ${r.quarter}，CPI 用到 ${r.cpi}，增长预测为 ${r.growth_date} 公布的 ${r.growth}%。` + (r.notes.length ? `注意：${r.notes.join("；")}。` : "") : "";
   }
 
   function drawChart() {

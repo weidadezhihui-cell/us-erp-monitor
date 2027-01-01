@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import insight
 import model
+import redline
 from model import add_months, ibes_date
 from store import ROOT, Series, load, load_json, load_rows
 
@@ -35,7 +36,16 @@ SOURCES = [
      "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve"),
     ("gsw", "美联储 TIPS 收益率曲线（GSW）", "灰线，1999 至 2002 年", "历史段", None,
      "https://www.federalreserve.gov/data/tips-yield-curve-and-inflation-compensation.htm"),
-    ("tum", "慕尼黑工业大学（TUM）隐含市场风险溢价", "红线（默认），2002 年起", "每月", 75,
+    ("asr", "ASR 2014 方法重建（本站计算）", "红线（默认），1988 年起", "每月末", 35,
+     "https://github.com/weidadezhihui-cell/us-erp-monitor/blob/main/docs/RED_LINE.md"),
+    ("shiller", "Shiller 标普 500 盈利与股息", "默认红线：过去盈利、趋势盈利、股息", "每季，约晚三个月", 200,
+     "https://shillerdata.com/"),
+    ("cpi", "美国 CPI（劳工统计局，经 FRED）", "默认红线：10 年平均通胀", "每月", 80, "https://fred.stlouisfed.org/series/CPIAUCNS"),
+    ("growth", "FactSet 年度盈利增长预测", "默认红线：2022 年起代替 I/B/E/S 长期增长率，两者不是同一指标", "每周", 45,
+     "https://insight.factset.com/topic/earnings"),
+    ("ibes", "I/B/E/S 长期增长率（Bordalo 等，哈佛 Dataverse，CC0）", "默认红线：2021 年以前的增长预测", "历史段", None,
+     "https://doi.org/10.7910/DVN/WN1FE1"),
+    ("tum", "慕尼黑工业大学（TUM）隐含市场风险溢价", "红线参考模型，2002 年起", "每月", 75,
      "https://www.fa.mgt.tum.de/fm/research/data/"),
     ("dam_m", "Damodaran 隐含 ERP（月度）", "红线参考模型，2008 年 9 月起", "每月", 45,
      "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm"),
@@ -55,10 +65,11 @@ RED_PERIODS = [("1999–2000", "1999-01-01", "2000-12-31"), ("2008–2009", "200
                ("2020", "2020-01-01", "2020-12-31"), ("2022 至今", "2022-01-01", "9999-12-31")]
 
 
-def red_models(dm, dy, tum, ddm, blue):
-    """红线的三种算法。排在第一的是默认红线 TUM；Damodaran 与 DDM 是参考模型。"""
+def red_models(asr, dm, dy, tum, ddm, blue):
+    """红线的四种算法。排在第一的是默认红线（ASR 方法重建）；其余是参考模型。"""
     out = []
     for key, name, short, how, s, full in (
+            ("asr", "ASR 重建", "九模型中位数", "按 ASR 2014 年公开方法独立重建，不是原始数据", asr, asr),
             ("tum", "TUM", "分析师预期", "由 I/B/E/S 盈利与股息预期反推，已计入增长", tum, tum),
             ("dam", "Damodaran", "股息加回购", "由股息、回购与增长预期反推", dm, Series(list(dy.items()) + list(dm.items()))),
             ("ddm", "DDM", "只算股息", "由股息与增长预期反推，不计回购", ddm, ddm)):
@@ -159,7 +170,8 @@ def build(status, now=None):
 
     tum, ddm_in = load("erp_tum"), load_rows("erp_ddm_inputs")
     ddm_m = model.build_ddm(ddm_in, spx, y10) if ddm_in else Series()
-    reds = red_models(dm, dy, tum, ddm_m, blue)
+    asr, asr_info = redline.line(spx, y10, blue)
+    reds = red_models(asr, dm, dy, tum, ddm_m, blue)
     R = reds[0]
 
     t = blue.last_date
@@ -191,7 +203,7 @@ def build(status, now=None):
          "y2": y2.last, "y2_3m": y2.last - y2.asof(add_months(y2.last_date, -3)),
          "drawdown": 100 * (spx.last / max(yr(spx).d.values()) - 1)}
     trig = insight.triggers(M)
-    # 每个红线模型各有一套判定与解读；网页默认用第一套（TUM），切换模型时整套更换
+    # 每个红线模型各有一套判定与解读；网页默认用第一套（ASR 重建），切换模型时整套更换
     views = {}
     for x in reds:
         refs = [r for r in reds if r is not x]
@@ -238,7 +250,9 @@ def build(status, now=None):
     asof = {"fsr": ibes_date(fed[-1]["ym"]), "factset": fs[-1]["price_date"] if fs else None, "spx": spx.last_date, "y10": y10.last_date,
             "tips": dfii.last_date, "gsw": gsw.dates[-1] if gsw else None, "dam_m": dm.last_date, "dam_y": ddm.last_date,
             "hy": hy.last_date, "nfci": nfci.last_date, "icsa": icsa.last_date, "ccsa": ccsa.last_date, "y2": y2.last_date, "sec": C["end"],
-            "tum": tum.last_date if tum else None}
+            "tum": tum.last_date if tum else None, **red_asof(asr)}
+    status = {**status, "asr": {"last_success": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "error": asr_info["error"], "note": red_note(asr_info)},
+              "growth": status.get("factset", {})}
     src = []
     for key, name, use, freq, lag, url in SOURCES:
         st = status.get(key, {})
@@ -248,7 +262,7 @@ def build(status, now=None):
                     "error": st.get("error"), "note": st.get("note", "")})
 
     qa = checks(fed, fs, spx, pe, eps, blue, gray, y10, tips, dfii, gsw, W)
-    qa += check_ddm(ddm_in, ddm_m)
+    qa += check_ddm(ddm_in, ddm_m) + check_asr(asr_info, blue)
     daily = blue.since(first_daily(blue))
     payload = {
         "meta": {"updated_at_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "trading_date": t, "blue_start": blue.dates[0],
@@ -258,14 +272,16 @@ def build(status, now=None):
         "paths": insight.paths_to(insight.TARGET, L),
         "views": views,
         "indicators": ind, "triggers": trig, "stages": insight.stages(L, W, M),
-        "cases": cases(blue, gray, spx, pe), "red_models": reds, "sources": src, "qa": qa,
+        "cases": cases(blue, gray, spx, pe), "red_models": reds, "red_info": red_info(asr, asr_info, today), "sources": src, "qa": qa,
         "series": {"d": [int(d.replace("-", "")) for d in blue.dates], "blue": [round(v, 3) for v in blue.d.values()],
                    "gray": [r2(gray.d.get(d)) if d in gray.d else None for d in blue.dates],
                    "red_m": [[int(d.replace("-", "")), round(v, 2)] for d, v in dm.items()],
                    "red_y": [[int(d.replace("-", "")), round(v, 2)] for d, v in dy.items()],
+                   "red_asr": [[int(d.replace("-", "")), round(v, 2)] for d, v in asr.items()],
                    "red_tum": [[int(d.replace("-", "")), round(v, 2)] for d, v in tum.items()],
                    "red_ddm": [[int(d.replace("-", "")), round(v, 2)] for d, v in ddm_m.items()]},
     }
+    payload["_asr"] = [(int(d.replace("-", "")), v) for d, v in asr.items()]     # 未取舍的值，只用来存档
     return payload
 
 
@@ -315,6 +331,50 @@ def check_ddm(rows, ddm):
     return [{"name": "DDM 重算与 Damodaran 公布值", "ok": m < .25, "detail": f"{len(e)} 个年末平均相差 {m:.2f} 个百分点"}]
 
 
+def red_asof(asr):
+    """默认红线各项输入的最新观测日。"""
+    sh, cpi, g, ib = load_rows("shiller"), load("cpi_u"), redline.growth_rows(), load_rows("ibes_ltg")
+    e = [r["month"] for r in sh if r["earnings"]]
+    return {"asr": asr.last_date if asr else None, "shiller": model.month_end(e[-1]) if e else None,
+            "cpi": model.month_end(cpi.last_date[:7]) if cpi else None, "growth": max(g)[0] if g else None,
+            "ibes": model.month_end(ib[-1]["month"]) if ib else None}
+
+
+def red_note(info):
+    r = info.get("row")
+    return "；".join(r["notes"]) if r else ""
+
+
+def red_info(asr, info, today):
+    """网页上要说明的事：当月中位数来自哪个子模型、用了哪一期输入、有没有延迟或回退。"""
+    if not asr:
+        return {"ok": False, "error": info["error"]}
+    out = {"ok": info["ok"], "error": info["error"], "date": asr.last_date}
+    r = info.get("row")
+    if r:
+        g = info["sens"]["growth"]
+        out.update(mid=redline.NAMES[r["mid"]], n=r["n"], quarter=r["quarter"], cpi=r["cpi"], growth=round(100 * r["args"]["L"], 1),
+                   growth_date=r["growth"], notes=r["notes"], growth_range=[r2(g[0]), r2(g[1])])
+    return out
+
+
+def check_asr(info, blue):
+    r = info.get("row")
+    if not r:
+        return [{"name": "默认红线重算", "ok": False, "detail": info["error"] or "没有结果"}]
+    a, m, out = r["args"], r["models"], []
+    b = blue.asof(r["date"], 6)
+    out.append({"name": "默认红线：美联储模型等于蓝线", "ok": abs(m["fed"] - b) < 1e-9, "detail": f"{r['date']}，{m['fed']:.3f}"})
+    k = m["damodaran"] / 100 + a["y"]
+    pv = sum(a["D"] * (1 + a["L"]) ** t / (1 + k) ** t for t in range(1, 6)) + a["D"] * (1 + a["L"]) ** 5 * (1 + a["y"]) / ((k - a["y"]) * (1 + k) ** 5)
+    out.append({"name": "默认红线：贴现模型反推股价", "ok": abs(pv / a["P"] - 1) < 1e-6, "detail": f"{pv:,.1f} 对 {a['P']:,.1f}"})
+    s = info["sens"]
+    t = lambda x: f"{x[0]:.2f} 至 {x[1]:.2f}"
+    out.append({"name": "默认红线：替代输入的影响范围", "ok": True,
+                "detail": f"增长预测取 5% 至 30%，结果 {t(s['growth'])}；股息增长取 0 至 10%，{t(s['dividend'])}；ROE 取 12% 至 22%，{t(s['roe'])}"})
+    return out
+
+
 def main():
     status = load_json("_status", {})
     if "--offline" not in sys.argv:
@@ -326,6 +386,9 @@ def main():
         log.info("%s %s：%s", "✓" if q["ok"] else "✗", q["name"], q["detail"])
     if any(q["name"] in ("蓝线复算", "灰线减蓝线等于通胀补偿", "动因分解相加等于总变化") for q in bad):
         raise SystemExit("计算自检失败，保留上一次发布的数据")
+    if p["red_info"]["ok"]:
+        redline.store(Series((f"{d // 10000}-{d // 100 % 100:02d}-{d % 100:02d}", v) for d, v in p.pop("_asr")))
+    p.pop("_asr", None)
     OUT.write_text(json.dumps(p, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     x = p["latest"]
     log.info("完成 %s | 蓝 %.2f 灰 %.2f 红 %.2f(%s) | PE %.1f 10Y %.2f TIPS %.2f", x["date"], x["blue"], x["gray"], x["red"],
