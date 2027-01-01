@@ -191,8 +191,64 @@ def upd_factset():
     for a, b in zip(rows, rows[1:]):
         if abs(float(b["pe"]) / float(a["pe"]) - 1) > 0.25:
             raise S.SourceError(f"{b['price_date']} 市盈率跳变过大，未采用")
+    for a, b in zip(rows, rows[1:]):        # 同一目标年度的增长预测，一期之内不应大幅跳动
+        for k in ("cy_growth", "next_cy_growth"):
+            if a["cy"] == b["cy"] and a[k] != "" and b[k] != "" and abs(float(b[k]) - float(a[k])) > 10:
+                raise S.SourceError(f"{b['price_date']} 盈利增长预测跳变过大，未采用")
     save_rows("factset_forward_pe", rows, FS_FIELDS)
-    return f"新增 {added} 期" if added else "没有新一期"
+    note = f"新增 {added} 期" if added else "没有新一期"
+    return note + ("；最新一期没有读到盈利增长预测" if rows[-1]["cy_growth"] == "" and rows[-1]["next_cy_growth"] == "" else "")
+
+
+def upd_shiller():
+    """默认红线的过去盈利与股息。官方文件优先，公开镜像用来核对；官方不可用时才单独用镜像。"""
+    old = {r["month"]: r for r in load_rows("shiller")}
+    got, errs = {}, []
+    for label, fn in (("官方", S.shiller_official), ("镜像", S.shiller_mirror)):
+        try:
+            got[label] = fn()
+        except S.SourceError as e:
+            errs.append(f"{label}：{e}")
+        except Exception as e:
+            errs.append(f"{label}：{type(e).__name__}")
+    if not got:
+        raise S.SourceError("；".join(errs))
+    new = got.get("官方") or got["镜像"]
+    last = lambda d: max(k for k, r in d.items() if r["earnings"])
+    if len(got) == 2:
+        a, b = got["官方"], got["镜像"]
+        bad = [k for k in b if k in a and k < ym_shift(last(a), -24) and b[k]["earnings"] and abs(a[k]["earnings"] / b[k]["earnings"] - 1) > .03]
+        if bad:
+            raise S.SourceError(f"Shiller 官方与镜像在 {bad[-1]} 的盈利不一致，未采用")
+    if old:
+        prev = max(k for k, r in old.items() if r["earnings"])
+        if last(new) < prev:
+            raise S.SourceError(f"Shiller 盈利退回到 {last(new)}，未采用")
+        bad = [k for k, r in old.items() if k < ym_shift(prev, -24) and abs(new[k]["earnings"] / float(r["earnings"]) - 1) > .05]
+        if bad:
+            raise S.SourceError(f"Shiller 在 {bad[-1]} 的历史盈利改动超过 5%，未采用")
+    e = [new[k] for k in new if new[k]["earnings"]]
+    if abs(e[-1]["earnings"] / e[-4]["earnings"] - 1) > .6 or abs(e[-1]["dividend"] / e[-4]["dividend"] - 1) > .25:
+        raise S.SourceError("Shiller 最新一季变动过大，需人工核对")
+    f = lambda x: "" if x is None else f"{x:.4f}".rstrip("0").rstrip(".")
+    save_rows("shiller", [{"month": k, **{c: f(r[c]) for c in S.SHILLER_FIELDS}} for k, r in new.items()], ["month", *S.SHILLER_FIELDS])
+    return "、".join(got) + ("，互相核对一致" if len(got) == 2 else "") + f"；盈利到 {last(new)}"
+
+
+def ym_shift(ym, n):
+    k = int(ym[:4]) * 12 + int(ym[5:7]) - 1 + n
+    return f"{k // 12}-{k % 12 + 1:02d}"
+
+
+def upd_cpi():
+    old, new = load("cpi_u"), S.fred("CPIAUCNS", "1977-01-01")
+    if old and (new.last_date < old.last_date or any(abs(new.d[d] / v - 1) > .005 for d, v in old.items() if d in new.d)):
+        raise S.SourceError("CPI 比上次旧，或历史值有改动，未采用")
+    k = new.dates
+    if any(abs(new.d[b] / new.d[a] - 1) > .03 for a, b in zip(k[-24:], k[-23:])):
+        raise S.SourceError("CPI 单月变动过大，未采用")
+    save("cpi_u", new, 3)
+    return f"到 {new.last_date[:7]}"
 
 
 DDM_FIELDS = ["year", "dividends", "smoothed_growth", "analyst_growth", "published_ddm"]
@@ -250,6 +306,8 @@ def run():
     r.step("gsw", upd_gsw)
     r.step("fsr", upd_fsr)
     r.step("factset", upd_factset)
+    r.step("shiller", upd_shiller)
+    r.step("cpi", upd_cpi)
     r.step("dam_m", upd_dam_m)
     r.step("dam_y", upd_dam_y)
     r.step("hy", upd_fred_simple("hy_oas", "BAMLH0A0HYM2", 400))

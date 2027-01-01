@@ -76,7 +76,7 @@
         <div id="tip" class="bg-white/95 border border-slate-300 rounded-lg px-3 py-2 text-xs card-shadow num"></div>
       </div>
       <p id="chartNote" class="text-[11px] text-slate-500 mt-2 leading-relaxed"></p>
-      <p class="text-[11px] text-slate-500 mt-1 leading-relaxed"><strong class="text-slate-700">红线说明：</strong>付鹏原图用的是 ASR 综合模型，没有公开。本页默认用慕尼黑工业大学（TUM）的隐含市场风险溢价，它是目前研究中历史走势最接近的公开替代指标，但不是同一个模型。Damodaran 和 DDM 只作交叉验证。</p>
+      <p class="text-[11px] text-slate-500 mt-1 leading-relaxed"><strong class="text-slate-700">红线说明：</strong>本指标依据 ASR 2014 年公开方法独立重建，并非 LSEG Datastream 的 USASERP 原始数据；部分输入采用公开替代数据。TUM、Damodaran 和 DDM 只作交叉验证。</p>
       <details class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
         <summary class="font-semibold text-slate-700">数据口径，以及与原图的区别</summary>
         <div class="overflow-x-auto mt-2">
@@ -85,23 +85,23 @@
             <tbody class="align-top">
               <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-blue-700 whitespace-nowrap">蓝线</td><td class="py-2 pr-3">LSEG I/B/E/S 前瞻 EPS，日频，1987 年起</td><td class="py-2 pr-3">美联储公布的 I/B/E/S 前瞻市盈率（月度，1989 年起），除以市盈率得到 EPS，再配每日股价；最近几周由 FactSet 周报接续</td><td class="py-2">同源，走势几乎重合。两次月度数据之间，EPS 沿用上一次的值，所以盈利急降时（如 2009 年 2 月、2020 年 4 月）会有一次性跳动。1987 至 1988 年没有公开数据，留空。</td></tr>
               <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-500 whitespace-nowrap">灰线</td><td class="py-2 pr-3">10 年期 TIPS，1997 年起</td><td class="py-2 pr-3">2003 年起用财政部官方 10 年期 TIPS 收益率；1999 至 2002 年用美联储 TIPS 收益率曲线</td><td class="py-2">1997 至 1998 年没有公开日度数据，留空。两种 TIPS 数据在 2003 年平均相差不到 0.1 个百分点。</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-red-600 whitespace-nowrap">红线</td><td class="py-2 pr-3">Absolute Strategy Research（ASR）的九模型综合值，经 LSEG Datastream 发布，2026 年 12 月底为 1.62%</td><td class="py-2 pr-3">TUM 隐含市场风险溢价：用 I/B/E/S 盈利与股息预期反推，月度，2002 年 5 月起</td><td class="py-2"><strong>模型不同，不能直接比较。</strong>原序列需要付费订阅，九个模型的名称与公式没有公开。2002 至 2026 年 295 个月与原图比较，相关系数 0.92，平均高 0.65 个百分点；2001 至 2025 年最接近，2026 年两者方向相反（原图继续走低，TUM 回升）。</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-red-600 whitespace-nowrap">红线</td><td class="py-2 pr-3">Absolute Strategy Research（ASR）的九模型综合值，LSEG Datastream 代码 USASERP，2026 年 12 月底为 1.62%</td><td class="py-2 pr-3">按 ASR 2014 年公开的九个公式独立重算，取等权中位数，月末值，1988 年 1 月起</td><td class="py-2"><strong>同一套公开方法，输入不完全相同，不是原始数据。</strong>1988 年以来 468 个月与原图比较，平均误差 0.30 个百分点，相关系数 0.93。2022 年起用 FactSet 年度盈利增长代替 I/B/E/S 长期增长率，两者不是同一指标，这段时间平均偏低 0.35；最近 24 个月的水平可以参考，逐月起伏不够吻合。</td></tr>
             </tbody>
           </table>
         </div>
         <p class="mt-2">没有做任何平滑、缩放或对齐原图的调整。</p>
       </details>
       <details class="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
-        <summary class="font-semibold text-slate-700">红线的三种算法，差在哪里</summary>
+        <summary class="font-semibold text-slate-700">红线的四种算法，差在哪里</summary>
         <div class="overflow-x-auto mt-2">
-          <table class="w-full min-w-[640px] text-left">
-            <thead class="text-slate-500"><tr><th class="py-1.5 pr-3 font-medium">假设</th><th class="py-1.5 pr-3 font-medium">TUM（默认）</th><th class="py-1.5 pr-3 font-medium">Damodaran（参考）</th><th class="py-1.5 font-medium">DDM（参考）</th></tr></thead>
+          <table class="w-full min-w-[760px] text-left">
+            <thead class="text-slate-500"><tr><th class="py-1.5 pr-3 font-medium">假设</th><th class="py-1.5 pr-3 font-medium">ASR 重建（默认）</th><th class="py-1.5 pr-3 font-medium">TUM（参考）</th><th class="py-1.5 pr-3 font-medium">Damodaran（参考）</th><th class="py-1.5 font-medium">DDM（参考）</th></tr></thead>
             <tbody class="align-top">
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">股东拿到的现金</td><td class="py-2 pr-3">前两年用分析师股息预期；第三年用盈利减去维持增长所需的留存</td><td class="py-2 pr-3">股息加回购</td><td class="py-2">只有股息</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">近期增长</td><td class="py-2 pr-3">分析师对未来三年的逐年预期</td><td class="py-2 pr-3">分析师预期，5 年</td><td class="py-2">与 Damodaran 相同，5 年</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">永续增长</td><td class="py-2 pr-3">10 年期美债收益率减 2 个百分点，最低为 0</td><td class="py-2 pr-3">等于 10 年期美债收益率</td><td class="py-2">等于 10 年期美债收益率</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">适合看什么</td><td class="py-2 pr-3">2002 年以来的周期起伏</td><td class="py-2 pr-3">回购普及之后的真实现金回报</td><td class="py-2">与 1999 至 2000 年直接比较</td></tr>
-              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">主要弱点</td><td class="py-2 pr-3">2002 年以前没有数据；分析师在周期高点偏乐观</td><td class="py-2 pr-3">回购在高点最多，会低估风险；2008 年 9 月以前只有年末值</td><td class="py-2">忽略回购，2000 年以后偏低；股息与增长率每年更新一次</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">股东拿到的现金</td><td class="py-2 pr-3">九个模型各不相同：三个看股息，其余看盈利</td><td class="py-2 pr-3">前两年用分析师股息预期；第三年用盈利减去维持增长所需的留存</td><td class="py-2 pr-3">股息加回购</td><td class="py-2">只有股息</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">近期增长</td><td class="py-2 pr-3">2021 年以前用 I/B/E/S 长期增长率，之后用 FactSet 年度盈利增长预测</td><td class="py-2 pr-3">分析师对未来三年的逐年预期</td><td class="py-2 pr-3">分析师预期，5 年</td><td class="py-2">与 Damodaran 相同，5 年</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">永续增长</td><td class="py-2 pr-3">贴现类模型等于 10 年期美债收益率</td><td class="py-2 pr-3">10 年期美债收益率减 2 个百分点，最低为 0</td><td class="py-2 pr-3">等于 10 年期美债收益率</td><td class="py-2">等于 10 年期美债收益率</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">适合看什么</td><td class="py-2 pr-3">延续付鹏原图，比较 1988 年以来的位置</td><td class="py-2 pr-3">2002 年以来的周期起伏</td><td class="py-2 pr-3">回购普及之后的真实现金回报</td><td class="py-2">与 1999 至 2000 年直接比较</td></tr>
+              <tr class="border-t border-slate-100"><td class="py-2 pr-3 font-semibold text-slate-800 whitespace-nowrap">主要弱点</td><td class="py-2 pr-3">过去盈利晚约三个月；ROE、股息预测和 2022 年后的增长率是替代输入</td><td class="py-2 pr-3">2002 年以前没有数据；分析师在周期高点偏乐观</td><td class="py-2 pr-3">回购在高点最多，会低估风险；2008 年 9 月以前只有年末值</td><td class="py-2">忽略回购，2000 年以后偏低；股息与增长率每年更新一次</td></tr>
             </tbody>
           </table>
         </div>
@@ -287,6 +287,6 @@
       美股股权风险溢价与估值周期雷达 · 与宏观雷达、期权雷达配套使用 · 仅供个人研究参考，不构成投资建议
     </footer>
   </div>
-  <script src="assets/app.js?v=3"></script>
+  <script src="assets/app.js?v=4"></script>
 </body>
 </html>

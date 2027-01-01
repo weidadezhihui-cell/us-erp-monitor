@@ -186,9 +186,9 @@ def parse_factset_text(text) -> dict:
     m = re.search(r"above the closing price of ([\d,]+\.\d\d)", t)
     if m:
         out["close"] = float(m[1].replace(",", ""))
-    g = {y: float(v) for y, v in re.findall(
-        r"For CY (\d{4}), (?:the )?(?:S&P 500 companies are expected to report year-over-year growth in earnings of"
-        r"|analysts are (?:projecting|predicting) (?:\(year-over-year\) )?earnings growth of) (-?\d+\.\d)%", t)}
+    g = {}
+    for y, v in re.findall(r"For (?:CY |all of )(\d{4}),?(?: \([^)]{0,40}\),?)? [^.%]{0,160}?earnings(?: growth| decline)? of (-?\d+\.\d)%", t):
+        g.setdefault(y, float(v))       # 同一年出现多次时取第一次，后面的可能是剔除某个行业的口径
     if g:
         out["cy_growth"] = g
     return out
@@ -326,6 +326,58 @@ def parse_tum(text) -> Series:
 
 def tum_us() -> Series:
     return parse_tum(get(TUM_URL).content.decode("utf-8-sig"))
+
+
+# ---------- Shiller 长期数据（默认红线：过去盈利、股息） ----------
+SHILLER = "https://shillerdata.com/"
+SHILLER_MIRROR = "https://raw.githubusercontent.com/datasets/s-and-p-500/main/data/data.csv"
+SHILLER_FIELDS = ("price_avg", "dividend", "earnings", "gs10")
+
+
+def parse_shiller_rows(rows) -> dict:
+    """官方 ie_data.xls 的 Data 表。返回 {月份: {price_avg, dividend, earnings, cpi, gs10}}，空值为 None。"""
+    out = {}
+    for v in rows:
+        t = _num(v[0])
+        if t is None or not 1973 <= t < 2200:
+            continue
+        y, m = int(t), round((t - int(t)) * 100)
+        if not 1 <= m <= 12:
+            continue
+        f = lambda x: x if isinstance(x, (int, float)) and x > 0 else None
+        out[f"{y}-{m:02d}"] = {"price_avg": f(v[1]), "dividend": f(v[2]), "earnings": f(v[3]), "cpi": f(v[4]), "gs10": f(v[6])}
+    return check_shiller(out)
+
+
+def parse_shiller_mirror(text) -> dict:
+    f = lambda x: float(x) if x and float(x) > 0 else None
+    return check_shiller({r["Date"][:7]: {"price_avg": f(r["SP500"]), "dividend": f(r["Dividend"]), "earnings": f(r["Earnings"]),
+                                          "cpi": f(r["Consumer Price Index"]), "gs10": f(r["Long Interest Rate"])}
+                          for r in csv.DictReader(io.StringIO(text)) if r["Date"] >= "1973"})
+
+
+def check_shiller(d) -> dict:
+    """逐月连续、盈利与股息没有中断，否则视为格式变化。"""
+    k = sorted(d)
+    n = [int(x[:4]) * 12 + int(x[5:]) for x in k]
+    e = [x for x in k if d[x]["earnings"] and d[x]["dividend"]]
+    if len(k) < 640 or k[0] != "1973-01" or any(b - a != 1 for a, b in zip(n, n[1:])) or e != k[:len(e)]:
+        raise SourceError("Shiller 数据格式有变化")
+    return {x: d[x] for x in k}
+
+
+def shiller_official() -> dict:
+    import xlrd
+    m = re.findall(r'(?:https?:)?//[^"\'\s]+ie_data[^"\'\s]*\.xls[^"\'\s]*', get(SHILLER).content.decode("utf-8", "ignore"))
+    if not m:
+        raise SourceError("shillerdata.com 没有找到数据文件链接")
+    u = m[0].replace("&amp;", "&")
+    s = xlrd.open_workbook(file_contents=get(u if u.startswith("http") else "https:" + u, timeout=90).content).sheet_by_name("Data")
+    return parse_shiller_rows([s.row_values(i) for i in range(s.nrows)])
+
+
+def shiller_mirror() -> dict:
+    return parse_shiller_mirror(get(SHILLER_MIRROR).text)
 
 
 # ---------- 标普 500 ----------
