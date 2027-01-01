@@ -27,3 +27,16 @@ jobs:
         run: git --no-pager diff --stat; git --no-pager diff data/raw/shiller.csv data/raw/cpi_u.csv data/raw/factset_forward_pe.csv | head -60; grep -A6 -E '"(shiller|cpi|factset)"' data/raw/_status.json
       - name: Unit tests on refreshed data
         run: python -m unittest discover -s tests
+      - name: CPI seed versus FRED
+        if: always()
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          git checkout data/raw/cpi_u.csv
+          python - <<'P'
+          import sys; sys.path.insert(0, 'scripts')
+          import sources as S, store
+          f, o = S.fred("CPIAUCNS", "1977-01-01"), store.load("cpi_u")
+          print("DIFF", f.last_date, o.last_date, len(f), len(o), [(d, v, f.d.get(d)) for d, v in o.items() if d not in f.d or abs(f.d[d] / v - 1) > .0002])
+          print("CSV", "|".join(f"{d[:7]}:{v:g}" for d, v in f.items() if d > "2025"))
+          P
